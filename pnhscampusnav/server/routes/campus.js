@@ -3,16 +3,14 @@ const pool = require("../db/pool");
 const { requireAuth, requireRole } = require("../middleware/auth");
 
 const router = express.Router();
-const KEY = "campus_boundary";
 
 // GET /api/campus/boundary -> everyone (the map needs it to hide the surroundings)
 router.get("/boundary", async (req, res) => {
   try {
-    const [rows] = await pool.query("SELECT value FROM settings WHERE key_name = ?", [KEY]);
-    let boundary = null;
-    if (rows[0] && rows[0].value) {
-      boundary = typeof rows[0].value === "string" ? JSON.parse(rows[0].value) : rows[0].value;
-    }
+    const [rows] = await pool.query("SELECT geojson FROM school_boundary WHERE id = 1");
+    const boundary = rows[0]
+      ? (typeof rows[0].geojson === "string" ? JSON.parse(rows[0].geojson) : rows[0].geojson)
+      : null;
     res.json({ boundary });
   } catch (err) {
     console.error("Get boundary error:", err);
@@ -20,29 +18,77 @@ router.get("/boundary", async (req, res) => {
   }
 });
 
-// PUT /api/campus/boundary -> admin only. Body: { boundary: [[lat,lng], ...] } or { boundary: null } to clear.
-router.put("/boundary", requireAuth, requireRole("admin"), async (req, res) => {
+function validateBoundary(input) {
+  const geometry = input && input.type === "Feature" ? input.geometry : input;
+  if (!geometry || geometry.type !== "Polygon" || !Array.isArray(geometry.coordinates) || geometry.coordinates.length !== 1) {
+    return null;
+  }
+
+  const ring = geometry.coordinates[0];
+  if (!Array.isArray(ring) || ring.length < 4 || ring.length > 500) return null;
+  const validPoint = (point) =>
+    Array.isArray(point) && point.length === 2 &&
+    Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
+    Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90;
+  if (!ring.every(validPoint)) return null;
+
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first[0] !== last[0] || first[1] !== last[1]) return null;
+  const corners = new Set(ring.slice(0, -1).map(([lng, lat]) => `${lng},${lat}`));
+  if (corners.size < 3) return null;
+
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "Polygon", coordinates: [ring] },
+  };
+}
+
+async function saveBoundary(req, res, createOnly) {
+  const geojson = validateBoundary(req.body && req.body.geojson);
+  if (!geojson) {
+    return res.status(400).json({
+      error: "geojson must be a Polygon with one closed ring containing at least 3 valid [longitude, latitude] corners.",
+    });
+  }
+
   try {
-    const { boundary } = req.body || {};
-    if (boundary !== null) {
-      const valid =
-        Array.isArray(boundary) &&
-        boundary.length >= 3 &&
-        boundary.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n)));
-      if (!valid) return res.status(400).json({ error: "boundary must be at least 3 [lat, lng] points" });
+    if (createOnly) {
+      try {
+        await pool.query("INSERT INTO school_boundary (id, geojson) VALUES (1, ?)", [JSON.stringify(geojson)]);
+      } catch (err) {
+        if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "A school boundary already exists. Update it instead." });
+        throw err;
+      }
+      return res.status(201).json({ ok: true });
     }
-    if (boundary === null) {
-      await pool.query("DELETE FROM settings WHERE key_name = ?", [KEY]);
-    } else {
-      await pool.query(
-        "INSERT INTO settings (key_name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)",
-        [KEY, JSON.stringify(boundary)]
-      );
-    }
+
+    await pool.query(
+      "INSERT INTO school_boundary (id, geojson) VALUES (1, ?) ON DUPLICATE KEY UPDATE geojson = VALUES(geojson)",
+      [JSON.stringify(geojson)]
+    );
     res.json({ ok: true });
   } catch (err) {
     console.error("Save boundary error:", err);
     res.status(500).json({ error: "Server error saving campus boundary" });
+  }
+}
+
+// POST /api/campus/boundary -> admin only; create the single school polygon.
+router.post("/boundary", requireAuth, requireRole("admin"), (req, res) => saveBoundary(req, res, true));
+
+// PUT /api/campus/boundary -> admin only; replace or edit the polygon.
+router.put("/boundary", requireAuth, requireRole("admin"), (req, res) => saveBoundary(req, res, false));
+
+// DELETE /api/campus/boundary -> admin only.
+router.delete("/boundary", requireAuth, requireRole("admin"), async (req, res) => {
+  try {
+    await pool.query("DELETE FROM school_boundary WHERE id = 1");
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Delete boundary error:", err);
+    res.status(500).json({ error: "Server error deleting campus boundary" });
   }
 });
 

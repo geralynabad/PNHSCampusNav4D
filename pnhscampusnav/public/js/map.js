@@ -4,6 +4,7 @@ import { configBounds, applyBoundary } from "/js/campus-boundary.js";
 import { planRoute, distanceM, walkMinutes } from "/js/routing.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
+import { initMapViewControls } from "/js/map-view-controls.js";
 
 const token = localStorage.getItem("pnhs_token");
 const userRaw = localStorage.getItem("pnhs_user");
@@ -60,6 +61,7 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true },
 });
 attachCompassControl(map);
+initMapViewControls(map);
 
 const sidebarToggle = document.getElementById("sidebarToggle");
 const shell = document.querySelector(".app-shell");
@@ -93,16 +95,145 @@ document.getElementById("tiltDown").addEventListener("click", () => map.easeTo({
 document.getElementById("rotateLeft").addEventListener("click", () => map.easeTo({ bearing: map.getBearing() - 30, duration: 300 }));
 document.getElementById("rotateRight").addEventListener("click", () => map.easeTo({ bearing: map.getBearing() + 30, duration: 300 }));
 let homeBounds = null; // set once the school boundary has loaded
+let currentBoundary = null;
+map.on("basemapchange", () => {
+  homeBounds = applyBoundary(map, currentBoundary);
+});
+
 function goHome(duration) {
   if (homeBounds) map.fitBounds(homeBounds, { padding: 60, pitch: DEFAULT_VIEW.pitch, bearing: DEFAULT_VIEW.bearing, duration });
   else map.easeTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], ...DEFAULT_VIEW, duration });
 }
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
 
+const streetViewDialog = document.getElementById("streetViewDialog");
+const streetViewStatus = document.getElementById("streetViewStatus");
+const streetViewFrame = document.getElementById("streetViewFrame");
+const streetViewOpen = document.getElementById("streetViewOpen");
+const streetViewClose = document.getElementById("streetViewClose");
+const googleMapTab = document.getElementById("googleMapTab");
+const googleStreetViewTab = document.getElementById("googleStreetViewTab");
+const googleMapsExternalLink = document.getElementById("googleMapsExternalLink");
+let streetViewRequest = 0;
+let googleMapsApiKey = "";
+let streetViewPanoId = "";
+let streetViewCaptureDate = "";
+let explorerPosition = null;
+let googleMapsMode = "streetview";
+let googleMapsLoading = false;
+
+function closeStreetView() {
+  streetViewDialog.classList.add("hidden-form");
+  streetViewDialog.setAttribute("aria-hidden", "true");
+  streetViewFrame.src = "about:blank";
+  streetViewFrame.classList.add("hidden-form");
+  streetViewOpen.focus();
+}
+
+function setGoogleMapsMode(mode) {
+  googleMapsMode = mode;
+  const streetView = mode === "streetview";
+  googleMapTab.classList.toggle("active", !streetView);
+  googleMapTab.setAttribute("aria-selected", String(!streetView));
+  googleStreetViewTab.classList.toggle("active", streetView);
+  googleStreetViewTab.setAttribute("aria-selected", String(streetView));
+
+  if (googleMapsLoading) {
+    streetViewFrame.classList.add("hidden-form");
+    streetViewStatus.textContent = "Connecting to Google Maps…";
+    return;
+  }
+
+  if (!googleMapsApiKey || !explorerPosition) {
+    streetViewFrame.classList.add("hidden-form");
+    streetViewStatus.textContent = "Google Maps is not configured in this deployment. You can still open the location in Google Maps.";
+    return;
+  }
+
+  if (streetView) {
+    if (!streetViewPanoId) {
+      streetViewFrame.src = "about:blank";
+      streetViewFrame.classList.add("hidden-form");
+      streetViewStatus.textContent = "No Street View coverage here. Indoor views are only available where imagery has been published.";
+      return;
+    }
+
+    const streetViewUrl = new URL("https://www.google.com/maps/embed/v1/streetview");
+    streetViewUrl.searchParams.set("key", googleMapsApiKey);
+    streetViewUrl.searchParams.set("pano", streetViewPanoId);
+    streetViewUrl.searchParams.set("heading", String((map.getBearing() + 360) % 360));
+    streetViewUrl.searchParams.set("pitch", "0");
+    streetViewUrl.searchParams.set("fov", "80");
+    streetViewFrame.title = "Google Maps Street View";
+    const captureDate = streetViewCaptureDate ? `Google imagery date: ${streetViewCaptureDate}. ` : "";
+    streetViewStatus.textContent = `${captureDate}Drag to look around and use the on-screen arrows to move between available panoramas.`;
+    streetViewFrame.src = streetViewUrl.toString();
+  } else {
+    const mapUrl = new URL("https://www.google.com/maps/embed/v1/view");
+    mapUrl.searchParams.set("key", googleMapsApiKey);
+    mapUrl.searchParams.set("center", `${explorerPosition.lat},${explorerPosition.lng}`);
+    mapUrl.searchParams.set("zoom", "19");
+    mapUrl.searchParams.set("maptype", "satellite");
+    streetViewFrame.title = "Google Maps satellite map";
+    streetViewStatus.textContent = "Pan and zoom the satellite map. Street View and indoor imagery depend on Google's coverage.";
+    streetViewFrame.src = mapUrl.toString();
+  }
+  streetViewFrame.classList.remove("hidden-form");
+}
+
+streetViewOpen.addEventListener("click", async () => {
+  const requestId = ++streetViewRequest;
+  const center = map.getCenter();
+  explorerPosition = lastPos || { lat: center.lat, lng: center.lng };
+  streetViewPanoId = "";
+  streetViewCaptureDate = "";
+  googleMapsApiKey = "";
+  googleMapsLoading = true;
+
+  streetViewDialog.classList.remove("hidden-form");
+  streetViewDialog.setAttribute("aria-hidden", "false");
+  streetViewStatus.classList.remove("hidden-form");
+  streetViewStatus.textContent = "Connecting to Google Maps…";
+  streetViewFrame.classList.add("hidden-form");
+  streetViewFrame.src = "about:blank";
+  googleMapsExternalLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${explorerPosition.lat},${explorerPosition.lng}`)}`;
+  setGoogleMapsMode("streetview");
+  streetViewClose.focus();
+
+  try {
+    const query = new URLSearchParams({ lat: String(explorerPosition.lat), lng: String(explorerPosition.lng) });
+    const response = await fetch(`/api/street-view/metadata?${query}`);
+    const data = await response.json();
+    if (requestId !== streetViewRequest || streetViewDialog.classList.contains("hidden-form")) return;
+    if (!response.ok) throw new Error(data.error || "Unable to check Street View coverage.");
+    googleMapsApiKey = data.apiKey || "";
+    streetViewPanoId = data.available ? data.panoId : "";
+    streetViewCaptureDate = data.captureDate || "";
+    googleMapsLoading = false;
+    setGoogleMapsMode(googleMapsMode);
+  } catch (err) {
+    if (requestId !== streetViewRequest || streetViewDialog.classList.contains("hidden-form")) return;
+    googleMapsLoading = false;
+    streetViewFrame.classList.add("hidden-form");
+    streetViewStatus.textContent = `${err.message} You can still open this location in Google Maps.`;
+  }
+});
+
+googleMapTab.addEventListener("click", () => setGoogleMapsMode("map"));
+googleStreetViewTab.addEventListener("click", () => setGoogleMapsMode("streetview"));
+streetViewClose.addEventListener("click", closeStreetView);
+streetViewDialog.addEventListener("click", (event) => {
+  if (event.target === streetViewDialog) closeStreetView();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !streetViewDialog.classList.contains("hidden-form")) closeStreetView();
+});
+
 async function loadBoundary() {
   const res = await fetch("/api/campus/boundary");
   const { boundary } = await res.json();
-  homeBounds = applyBoundary(map, boundary);
+  currentBoundary = boundary;
+  homeBounds = applyBoundary(map, currentBoundary);
   if (homeBounds) goHome(0);
 }
 

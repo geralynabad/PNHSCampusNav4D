@@ -84,7 +84,7 @@
         <div>
           <p class="panel-title">Campus boundary</p>
           <div class="field-row">
-            <button id="drawBoundary" class="btn-small tooltip-trigger" data-tooltip="Draw the school's outline once. Everything outside it is hidden and the map locks to the campus." aria-label="Draw campus boundary">Draw boundary</button>
+            <button id="drawBoundary" class="btn-small tooltip-trigger" data-tooltip="Draw or edit the school's outline. Drag existing corners or click to add corners." aria-label="Draw or edit campus boundary">Draw boundary</button>
             <button id="clearBoundary" class="link-btn danger hidden-form tooltip-trigger" data-tooltip="No boundary yet — the map shows the surrounding area." aria-label="Remove campus boundary">Remove boundary</button>
           </div>
         </div>
@@ -179,6 +179,10 @@
         <button id="rotateRight" title="Rotate right">↻</button>
         <div class="map-controls-sep"></div>
         <button id="resetView" title="Reset view">⟲</button>
+      </div>
+      <div id="mapViewSwitch" class="map-view-switch" role="group" aria-label="Map view">
+        <button class="active" type="button" data-map-view="3d" aria-pressed="true">3D Map</button>
+        <button type="button" data-map-view="satellite" aria-pressed="false">Satellite</button>
       </div>
       <button id="mapCompass" class="map-compass" type="button" aria-label="Reset map to north" title="Reset map to north">
         <svg class="map-compass-rose" viewBox="0 0 100 100" aria-hidden="true">

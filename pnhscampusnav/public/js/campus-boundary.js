@@ -1,5 +1,5 @@
-// Shared helper: draws the campus boundary and keeps navigation within
-// the Eastern Visayas regional extent.
+// Shared helper: draws the school's boundary on a MapLibre map, covers
+// everything outside it, and locks the map to the boundary's extent.
 import { CAMPUS_CENTER, HALF_EXTENT_M } from "/js/campus-config.js";
 
 const MASK_SRC = "campus-mask";
@@ -30,6 +30,19 @@ export function boundsOf(boundary, padM = 0) {
   ];
 }
 
+export function boundaryLatLngs(boundary) {
+  if (Array.isArray(boundary)) return boundary;
+
+  const geometry = boundary?.type === "Feature" ? boundary.geometry : boundary;
+  if (geometry?.type !== "Polygon" || !Array.isArray(geometry.coordinates?.[0])) return null;
+
+  const points = geometry.coordinates[0].map(([lng, lat]) => [lat, lng]);
+  if (points.length > 3 && points[0][0] === points[points.length - 1][0] && points[0][1] === points[points.length - 1][1]) {
+    points.pop();
+  }
+  return points;
+}
+
 function signedArea(ring) {
   let a = 0;
   for (let i = 0; i < ring.length - 1; i++) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
@@ -45,16 +58,17 @@ export function setMaskVisible(map, visible) {
   if (map.getLayer(MASK_LAYER)) map.setLayoutProperty(MASK_LAYER, "visibility", visible ? "visible" : "none");
 }
 
-// boundary: array of [lat, lng] (3+ points) or null.
+// boundary: GeoJSON Polygon/Feature or legacy array of [lat, lng] points.
 // Returns the locked bounds ([[w,s],[e,n]]) when a boundary exists, else null.
 export function applyBoundary(map, boundary) {
   removeBoundaryLayers(map);
-  if (!Array.isArray(boundary) || boundary.length < 3) {
+  const points = boundaryLatLngs(boundary);
+  if (!Array.isArray(points) || points.length < 3) {
     map.setMaxBounds(configBounds());
     return null;
   }
 
-  let ring = boundary.map(([lat, lng]) => [lng, lat]);
+  let ring = points.map(([lat, lng]) => [lng, lat]);
   const first = ring[0], last = ring[ring.length - 1];
   if (first[0] !== last[0] || first[1] !== last[1]) ring = [...ring, first];
 
@@ -78,6 +92,7 @@ export function applyBoundary(map, boundary) {
   });
   map.addLayer({ id: LINE_LAYER, type: "line", source: LINE_SRC, paint: { "line-color": "#2b6138", "line-width": 3 } }, before);
 
-  map.setMaxBounds(boundsOf(boundary, HALF_EXTENT_M));
-  return boundsOf(boundary, 0);
+  const locked = boundsOf(points, 25);
+  map.setMaxBounds(locked);
+  return boundsOf(points, 0);
 }

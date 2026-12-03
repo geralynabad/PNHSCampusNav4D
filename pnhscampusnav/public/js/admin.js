@@ -1,8 +1,9 @@
 import * as maplibregl from "/vendor/maplibre/maplibre-gl.mjs";
 import { CAMPUS_CENTER, DEFAULT_VIEW, MAP_STYLE_URL } from "/js/campus-config.js";
-import { configBounds, applyBoundary, setMaskVisible } from "/js/campus-boundary.js";
+import { configBounds, applyBoundary, boundaryLatLngs, setMaskVisible } from "/js/campus-boundary.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
+import { initMapViewControls } from "/js/map-view-controls.js";
 
 const token = localStorage.getItem("pnhs_token");
 const userRaw = localStorage.getItem("pnhs_user");
@@ -65,6 +66,7 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true },
 });
 attachCompassControl(map);
+initMapViewControls(map);
 
 window.addEventListener("resize", () => {
   map.resize();
@@ -80,6 +82,10 @@ document.getElementById("drawRotateLeft").addEventListener("click", () => map.ea
 document.getElementById("drawRotateRight").addEventListener("click", () => map.easeTo({ bearing: map.getBearing() + 30, duration: 300 }));
 let homeBounds = null;
 let currentBoundary = null;
+map.on("basemapchange", () => {
+  homeBounds = applyBoundary(map, currentBoundary);
+});
+
 function goHome(duration) {
   if (homeBounds) map.fitBounds(homeBounds, { padding: 60, pitch: DEFAULT_VIEW.pitch, bearing: DEFAULT_VIEW.bearing, duration });
   else map.easeTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], ...DEFAULT_VIEW, duration });
@@ -87,11 +93,12 @@ function goHome(duration) {
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
 
 function renderBoundaryStatus() {
-  const has = Array.isArray(currentBoundary) && currentBoundary.length >= 3;
+  const points = boundaryLatLngs(currentBoundary);
+  const has = Array.isArray(points) && points.length >= 3;
   if ($("boundaryStatus")) {
-    $("boundaryStatus").textContent = has ? `Boundary set (${currentBoundary.length} corners).` : "No boundary yet — the map shows the surrounding area.";
+    $("boundaryStatus").textContent = has ? `Boundary set (${points.length} corners).` : "No boundary yet — the map shows the surrounding area.";
   }
-  $("drawBoundary").textContent = has ? "Redraw boundary" : "Draw boundary";
+  $("drawBoundary").textContent = has ? "Edit boundary" : "Draw boundary";
   $("clearBoundary").classList.toggle("hidden-form", !has);
 }
 async function loadBoundary(fit) {
@@ -475,9 +482,22 @@ function clearDrawVertices() {
 function renderDrawPreview() {
   const coords = drawPoints.map((p) => [p.lng, p.lat]);
   drawVertexMarkers.forEach((m) => m.remove());
-  drawVertexMarkers = drawPoints.map(
-    (p) => new maplibregl.Marker({ element: makeEl("mk mk-vertex"), anchor: "center" }).setLngLat([p.lng, p.lat]).addTo(map)
-  );
+  drawVertexMarkers = drawPoints.map((p, index) => {
+    const marker = new maplibregl.Marker({
+      element: makeEl("mk mk-vertex"),
+      anchor: "center",
+      draggable: drawMode && drawMode.kind === "boundary",
+    }).setLngLat([p.lng, p.lat]).addTo(map);
+    if (drawMode && drawMode.kind === "boundary") {
+      marker.on("dragend", () => {
+        const point = marker.getLngLat();
+        drawPoints[index] = { lat: point.lat, lng: point.lng };
+        refreshDrawUI();
+        renderDrawPreview();
+      });
+    }
+    return marker;
+  });
 
   const asLine = drawMode && drawMode.kind === "walkway";
   const geojson = !asLine && coords.length >= 3
@@ -565,7 +585,7 @@ $("drawCancel").addEventListener("click", cancelDrawing);
 function startBoundaryDrawing() {
   if (isDrawing()) cancelDrawing();
   drawMode = { kind: "boundary" };
-  drawPoints = [];
+  drawPoints = (boundaryLatLngs(currentBoundary) || []).map(([lat, lng]) => ({ lat, lng }));
   $("drawHeightLabel").classList.add("hidden-form");
   drawToolbar.classList.remove("hidden-form");
   refreshDrawUI();
@@ -577,7 +597,7 @@ $("drawBoundary").addEventListener("click", startBoundaryDrawing);
 $("clearBoundary").addEventListener("click", async () => {
   if (!confirm("Remove the campus boundary? The map will show the surroundings again.")) return;
   try {
-    await api("/api/campus/boundary", "PUT", { boundary: null });
+    await api("/api/campus/boundary", "DELETE");
     await loadBoundary(false);
   } catch (err) { flash($("formMsg"), err.message, false); }
 });
@@ -599,7 +619,14 @@ $("drawFinish").addEventListener("click", async () => {
   const pts = drawPoints.map((p) => [p.lat, p.lng]);
   try {
     if (mode.kind === "boundary") {
-      await api("/api/campus/boundary", "PUT", { boundary: pts });
+      const ring = pts.map(([lat, lng]) => [lng, lat]);
+      ring.push(ring[0]);
+      const geojson = {
+        type: "Feature",
+        properties: {},
+        geometry: { type: "Polygon", coordinates: [ring] },
+      };
+      await api("/api/campus/boundary", currentBoundary ? "PUT" : "POST", { geojson });
       flash($("formMsg"), "Campus boundary saved.", true);
       endDrawing();
       await loadBoundary(true);

@@ -58,6 +58,12 @@ Two flags worth knowing:
 - `NODE_ENV=production` — when set, the app refuses to start unless you've
   also set a real `JWT_SECRET` (not the `dev-secret-change-me` default).
   This is a deliberate safety check, not a bug.
+- `GOOGLE_MAPS_API_KEY` — optional; enables the Google Maps satellite and
+  Street View explorer. Enable the Google Maps Embed API and Street View
+  Static API for the key, and restrict it to your website's HTTP referrers and
+  those APIs. The app checks panorama coverage before loading Street View.
+  Satellite maps can be panned and zoomed in the explorer; indoor views are
+  only available if Google has imagery published for the school.
 
 ## 4. Install and run
 
@@ -106,20 +112,25 @@ before sharing the deployment publicly.
 Guests can also click **"Continue as guest"** to browse the map without an
 account (view-only, no live tracking).
 
-## 6. Setting up the real campus (3D map)
+## 6. Setting up the real campus (3D and satellite maps)
 
-The map is **locked to the Palo National High School grounds** (it can't be
-panned or zoomed out to the rest of the world) and buildings appear as flat,
-untextured **3D blocks** you can tilt and rotate (▲ ▼ ↺ ↻ buttons, top-right
-of the map; ⟲ resets the view). All of the seeded data is a placeholder, so
-before your defense:
+The map opens in **3D Map** mode. Use the **Satellite** button to show Esri
+World Imagery without an API key; both views share the same camera, room
+markers, route, live location, boundary and compass. Drag to rotate or use the
+angle controls. Satellite imagery requires an internet connection and Esri
+attribution is shown on the map. Buildings in 3D Map mode appear as
+untextured 3D blocks. All seeded campus data is a placeholder, so before your
+defense:
 
 1. **Draw the campus boundary.** Sign in as `admin` → **Rooms** tab →
    *Campus boundary* → **Draw boundary**. Click around the edge of the school
    grounds (at least 3 corners), then **Finish & save**. From then on,
-   everything outside that outline is covered and hidden for every user, and
-   the map can't be dragged away from the campus. Use **Redraw boundary** to
-   change it, or **Remove boundary** to show the surroundings again.
+   the same outline is shown for every user in both map views, and the map is
+   constrained to the campus. Use **Edit boundary** to drag existing corners
+   or add corners and save the replacement, or **Remove boundary** to delete
+   it. The GeoJSON is stored in the `school_boundary` table; the app migrates
+   an existing boundary from `settings` at startup. The standalone
+   MySQL/TiDB DDL is in `server/db/migrations/001_school_boundary.sql`.
    (Before a boundary exists, the map is locked to a starting box set in
    `public/js/campus-config.js` — put the school's real center coordinates
    there so you can find the campus to trace it.)
@@ -168,6 +179,12 @@ arrived**: the line, the destination flag and the card all disappear.
   straight, and the card says so.
 - A **Legend** on the map explains every symbol. It is open on large screens,
   closed on phones, and remembers the user's choice.
+- **Explore Google Maps** opens the nearest available Street View panorama
+  around the current campus view, with its capture date when Google provides
+  one. Use the satellite map tab to pan and zoom nearby areas. Google imagery
+  is not live and updates on Google's schedule. Indoor imagery is shown only
+  when Google has published Street View coverage inside the school; the app
+  cannot create that imagery.
 
 ## 7. Design notes
 
@@ -249,8 +266,13 @@ role (view-only, not tracked).
 - The route guide is only as good as the walkways you trace and the phone's GPS (often off by several meters, and worse next to tall buildings or indoors). It does not know about stairs, closed gates, or which floor a room is on.
 - Walkways that nearly touch (within about 6 m) are treated as joined; if two paths should NOT connect, keep them farther apart.
 
-- The map background needs an internet connection (it streams from tiles.openfreemap.org); the app itself runs locally.
-- "3D street view" means a tilted/rotatable camera over untextured 3D building blocks — there are no photos or 360° imagery.
+- Map tiles need an internet connection (the 3D map uses OpenFreeMap and the
+  satellite view uses Esri World Imagery); the app itself runs locally.
+- Esri satellite tiles and Google Street View imagery are not live video;
+  their capture dates and update schedules depend on their providers.
+- The campus map's 3D view is a tilted/rotatable camera over untextured
+  building blocks. Google Street View photos and 360° imagery are separate
+  and only available where Google has coverage.
 - The cover hides the surrounding map but does not stop someone physically being outside the boundary: a tracked user outside it still shows up on the admin dashboard if inside the lock area.
 - Room markers sit at ground level and don't follow the 3D height of a building when tilted.
 - No turn-by-turn walking directions — only live position + labeled map.

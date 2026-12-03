@@ -30,6 +30,38 @@ async function ensureSchema() {
   }
 }
 
+async function migrateLegacyBoundary() {
+  const [existing] = await pool.query("SELECT id FROM school_boundary WHERE id = 1");
+  if (existing.length) return;
+
+  const [rows] = await pool.query("SELECT value FROM settings WHERE key_name = 'campus_boundary'");
+  if (!rows.length || !rows[0].value) return;
+
+  const points = typeof rows[0].value === "string" ? JSON.parse(rows[0].value) : rows[0].value;
+  if (!Array.isArray(points) || points.length < 3 || points.some(
+    (point) => !Array.isArray(point) || point.length !== 2 ||
+      !Number.isFinite(point[0]) || point[0] < -90 || point[0] > 90 ||
+      !Number.isFinite(point[1]) || point[1] < -180 || point[1] > 180
+  )) {
+    throw new Error("Cannot migrate legacy campus boundary: stored coordinates are invalid.");
+  }
+
+  const ring = points.map(([lat, lng]) => [lng, lat]);
+  if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) {
+    ring.push(ring[0]);
+  }
+  const geojson = {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "Polygon", coordinates: [ring] },
+  };
+  await pool.query(
+    "INSERT INTO school_boundary (id, geojson) VALUES (1, ?) ON DUPLICATE KEY UPDATE id = id",
+    [JSON.stringify(geojson)]
+  );
+  await pool.query("DELETE FROM settings WHERE key_name = 'campus_boundary'");
+}
+
 async function seedIfEmpty() {
   const [[{ count }]] = await pool.query("SELECT COUNT(*) AS count FROM users");
   if (count > 0) return;
@@ -123,6 +155,7 @@ async function seedIfEmpty() {
 
 async function initDatabase() {
   await ensureSchema();
+  await migrateLegacyBoundary();
   await ensureUserColumns();
   await seedIfEmpty();
 }
