@@ -575,7 +575,7 @@ input, select { font-family: inherit; font-size: 0.95rem; }
 .google-map-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
@@ -595,13 +595,6 @@ input, select { font-family: inherit; font-size: 0.95rem; }
   background: var(--forest-700);
   color: #fff;
 }
-.google-maps-external {
-  color: var(--forest-700);
-  font-size: .8rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-.google-maps-external:hover { text-decoration: underline; }
 .street-view-status {
   flex: 0 0 auto;
   margin: 0;

@@ -113,7 +113,6 @@ const streetViewOpen = document.getElementById("streetViewOpen");
 const streetViewClose = document.getElementById("streetViewClose");
 const googleMapTab = document.getElementById("googleMapTab");
 const googleStreetViewTab = document.getElementById("googleStreetViewTab");
-const googleMapsExternalLink = document.getElementById("googleMapsExternalLink");
 let streetViewRequest = 0;
 let googleMapsApiKey = "";
 let streetViewPanoId = "";
@@ -146,7 +145,7 @@ function setGoogleMapsMode(mode) {
 
   if (!googleMapsApiKey || !explorerPosition) {
     streetViewFrame.classList.add("hidden-form");
-    streetViewStatus.textContent = "Google Maps is not configured in this deployment. You can still open the location in Google Maps.";
+    streetViewStatus.textContent = "Google Maps is not configured on this server. Set GOOGLE_MAPS_API_KEY to load Street View inside the app.";
     return;
   }
 
@@ -196,7 +195,6 @@ streetViewOpen.addEventListener("click", async () => {
   streetViewStatus.textContent = "Connecting to Google Maps…";
   streetViewFrame.classList.add("hidden-form");
   streetViewFrame.src = "about:blank";
-  googleMapsExternalLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${explorerPosition.lat},${explorerPosition.lng}`)}`;
   setGoogleMapsMode("streetview");
   streetViewClose.focus();
 
@@ -215,7 +213,7 @@ streetViewOpen.addEventListener("click", async () => {
     if (requestId !== streetViewRequest || streetViewDialog.classList.contains("hidden-form")) return;
     googleMapsLoading = false;
     streetViewFrame.classList.add("hidden-form");
-    streetViewStatus.textContent = `${err.message} You can still open this location in Google Maps.`;
+    streetViewStatus.textContent = err.message;
   }
 });
 
