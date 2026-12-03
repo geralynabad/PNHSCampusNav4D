@@ -4,6 +4,7 @@ import { configBounds, applyBoundary, boundaryLatLngs, setMaskVisible } from "/j
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
 import { initMapViewControls } from "/js/map-view-controls.js";
+import { initCampus360 } from "/js/campus360.js";
 
 const token = localStorage.getItem("pnhs_token");
 const userRaw = localStorage.getItem("pnhs_user");
@@ -67,6 +68,7 @@ const map = new maplibregl.Map({
 });
 attachCompassControl(map);
 initMapViewControls(map);
+const campus360 = initCampus360(map);
 
 window.addEventListener("resize", () => {
   map.resize();
@@ -82,15 +84,17 @@ document.getElementById("drawRotateLeft").addEventListener("click", () => map.ea
 document.getElementById("drawRotateRight").addEventListener("click", () => map.easeTo({ bearing: map.getBearing() + 30, duration: 300 }));
 let homeBounds = null;
 let currentBoundary = null;
-map.on("basemapchange", () => {
-  homeBounds = applyBoundary(map, currentBoundary);
-});
 
 function goHome(duration) {
   if (homeBounds) map.fitBounds(homeBounds, { padding: 60, pitch: DEFAULT_VIEW.pitch, bearing: DEFAULT_VIEW.bearing, duration });
   else map.easeTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], ...DEFAULT_VIEW, duration });
 }
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
+const streetViewOpen = $("streetViewOpen");
+streetViewOpen.addEventListener("click", () => {
+  const center = map.getCenter();
+  streetViewOpen.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${center.lat},${center.lng}`;
+});
 
 function renderBoundaryStatus() {
   const points = boundaryLatLngs(currentBoundary);
@@ -139,6 +143,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     if (btn.dataset.tab === activeTab) return;
     if (isDrawing()) cancelDrawing();
+    if (btn.dataset.tab !== "classrooms") cancelPanoramaPick();
     activeTab = btn.dataset.tab;
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     ["live", "classrooms", "users", "history"].forEach((t) => {
@@ -318,6 +323,9 @@ socket.on("auth-error", (msg) => { alert(msg); window.location.href = "/index.ht
 // ---------- ROOMS: manage ----------
 let editingId = null;
 let pickMarker = null;
+let panoramaPickMode = false;
+let panoramaPickMarker = null;
+let editingPanoramaId = null;
 let drawMode = null; // null | { kind: "building", id } | { kind: "boundary" } | { kind: "walkway" }
 const isDrawing = () => drawMode !== null;
 let drawPoints = []; // [{lat,lng}, ...] while drawing
@@ -328,11 +336,157 @@ map.on("click", (e) => {
     addDrawPoint(e.lngLat.lat, e.lngLat.lng);
     return;
   }
+  if (panoramaPickMode) {
+    $("panoramaLat").value = e.lngLat.lat.toFixed(6);
+    $("panoramaLng").value = e.lngLat.lng.toFixed(6);
+    if (panoramaPickMarker) panoramaPickMarker.setLngLat(e.lngLat);
+    else panoramaPickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" }).setLngLat(e.lngLat).addTo(map);
+    panoramaPickMode = false;
+    map.getCanvas().style.cursor = "";
+    $("panoramaPickLocation").textContent = "Pin location on map";
+    return;
+  }
   if (activeTab !== "classrooms") return;
   $("roomLat").value = e.lngLat.lat.toFixed(6);
   $("roomLng").value = e.lngLat.lng.toFixed(6);
   if (pickMarker) pickMarker.setLngLat(e.lngLat);
   else pickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" }).setLngLat(e.lngLat).addTo(map);
+});
+
+function cancelPanoramaPick() {
+  panoramaPickMode = false;
+  map.getCanvas().style.cursor = "";
+  $("panoramaPickLocation").textContent = "Pin location on map";
+}
+
+$("panoramaPickLocation").addEventListener("click", () => {
+  panoramaPickMode = !panoramaPickMode;
+  map.getCanvas().style.cursor = panoramaPickMode ? "crosshair" : "";
+  $("panoramaPickLocation").textContent = panoramaPickMode ? "Click the map to pin" : "Pin location on map";
+});
+
+function resetPanoramaForm() {
+  editingPanoramaId = null;
+  $("panoramaTitle").value = "";
+  $("panoramaDescription").value = "";
+  $("panoramaImage").value = "";
+  $("panoramaLat").value = "";
+  $("panoramaLng").value = "";
+  $("panoramaFormTitle").textContent = "Add Campus 360 panorama";
+  $("panoramaSave").textContent = "Save panorama";
+  $("panoramaCancel").classList.add("hidden-form");
+  if (panoramaPickMarker) {
+    panoramaPickMarker.remove();
+    panoramaPickMarker = null;
+  }
+  cancelPanoramaPick();
+}
+
+function editPanorama(panorama) {
+  resetPanoramaForm();
+  editingPanoramaId = panorama.id;
+  $("panoramaTitle").value = panorama.title;
+  $("panoramaDescription").value = panorama.description || "";
+  $("panoramaLat").value = Number(panorama.lat).toFixed(6);
+  $("panoramaLng").value = Number(panorama.lng).toFixed(6);
+  $("panoramaFormTitle").textContent = "Edit Campus 360 panorama";
+  $("panoramaSave").textContent = "Update panorama";
+  $("panoramaCancel").classList.remove("hidden-form");
+  panoramaPickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" })
+    .setLngLat([Number(panorama.lng), Number(panorama.lat)])
+    .addTo(map);
+}
+
+function renderPanoramaList(panoramas) {
+  const list = $("panoramaList");
+  list.replaceChildren();
+  if (!panoramas.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty-note";
+    empty.textContent = "No Campus 360 panoramas yet.";
+    list.appendChild(empty);
+    return;
+  }
+
+  panoramas.forEach((panorama) => {
+    const item = document.createElement("li");
+    item.innerHTML = `<div class="item-main"><div class="item-title">${escapeHtml(panorama.title)}</div>
+      <div class="item-sub">${Number(panorama.lat).toFixed(5)}, ${Number(panorama.lng).toFixed(5)}</div></div>
+      <div class="item-actions"><button class="link-btn" data-act="edit">Edit</button><button class="link-btn danger" data-act="delete">Delete</button></div>`;
+    item.querySelector('[data-act="edit"]').addEventListener("click", () => editPanorama(panorama));
+    item.querySelector('[data-act="delete"]').addEventListener("click", async () => {
+      if (!confirm(`Delete the panorama "${panorama.title}"?`)) return;
+      try {
+        await api(`/api/panoramas/${panorama.id}`, "DELETE");
+        if (String(editingPanoramaId) === String(panorama.id)) resetPanoramaForm();
+        await loadPanoramas();
+        flash($("panoramaMsg"), "Panorama deleted.", true);
+      } catch (error) {
+        flash($("panoramaMsg"), error.message, false);
+      }
+    });
+    list.appendChild(item);
+  });
+}
+
+async function loadPanoramas() {
+  try {
+    const panoramas = await campus360.load();
+    renderPanoramaList(panoramas);
+    return panoramas;
+  } catch (error) {
+    flash($("panoramaMsg"), error.message, false);
+    throw error;
+  }
+}
+
+$("panoramaCancel").addEventListener("click", resetPanoramaForm);
+$("panoramaSave").addEventListener("click", async () => {
+  const title = $("panoramaTitle").value.trim();
+  const description = $("panoramaDescription").value.trim();
+  const latValue = $("panoramaLat").value.trim();
+  const lngValue = $("panoramaLng").value.trim();
+  const lat = Number(latValue);
+  const lng = Number(lngValue);
+  const image = $("panoramaImage").files[0];
+  if (!title || !latValue || !lngValue || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    flash($("panoramaMsg"), "A title and map location are required.", false);
+    return;
+  }
+  if (!editingPanoramaId && !image) {
+    flash($("panoramaMsg"), "Choose a 360° panorama image to upload.", false);
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("title", title);
+  formData.append("description", description);
+  formData.append("lat", String(lat));
+  formData.append("lng", String(lng));
+  if (image) formData.append("image", image);
+
+  try {
+    const response = await fetch(
+      editingPanoramaId ? `/api/panoramas/${editingPanoramaId}` : "/api/panoramas",
+      {
+        method: editingPanoramaId ? "PUT" : "POST",
+        headers: { Authorization: "Bearer " + token },
+        body: formData,
+      },
+    );
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      localStorage.clear();
+      window.location.href = "/index.html";
+      return;
+    }
+    if (!response.ok) throw new Error(result.error || "Panorama could not be saved.");
+    resetPanoramaForm();
+    await loadPanoramas();
+    flash($("panoramaMsg"), "Panorama saved.", true);
+  } catch (error) {
+    flash($("panoramaMsg"), error.message, false);
+  }
 });
 
 async function loadBuildings() {
@@ -891,4 +1045,5 @@ map.on("load", async () => {
   await loadBoundary(true);
   await loadWalkways();
   refreshRooms();
+  await loadPanoramas().catch((error) => console.error("Campus 360 panoramas could not be loaded:", error));
 });

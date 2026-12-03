@@ -6,6 +6,7 @@
 <title>PNHSCampusNav — Campus Map</title>
 <link rel="icon" type="image/png" href="/favicon.png" />
 <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css" />
 <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -84,7 +85,8 @@
         <button class="active" type="button" data-map-view="3d" aria-pressed="true">3D Map</button>
         <button type="button" data-map-view="satellite" aria-pressed="false">Satellite</button>
       </div>
-      <button id="streetViewOpen" class="street-view-open" type="button">Street View</button>
+      <a id="streetViewOpen" class="street-view-open" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=11.1583,124.9917" target="_blank" rel="noopener noreferrer">Street View</a>
+      <button id="campus360Open" class="campus-360-open" type="button">Campus 360</button>
       <button id="mapCompass" class="map-compass" type="button" aria-label="Reset map to north" title="Reset map to north">
         <svg class="map-compass-rose" viewBox="0 0 100 100" aria-hidden="true">
           <text class="map-compass-north" x="50" y="17" text-anchor="middle">N</text>
@@ -103,29 +105,26 @@
           <li><span class="lg-cell"><span class="lg lg-route"></span></span>Route guide: follow this line</li>
           <li><span class="lg-cell"><span class="lg lg-direct"></span></span>Straight guide: no walkway mapped here</li>
           <li><span class="lg-cell"><span class="lg lg-boundary"></span></span>School grounds</li>
+          <li><span class="lg-cell"><span class="lg lg-panorama">360</span></span>Campus 360 panorama</li>
         </ul>
       </div>
       <div id="toast" class="toast"></div>
     </div>
   </div>
 
-  <div id="streetViewDialog" class="street-view-dialog hidden-form" role="dialog" aria-modal="true" aria-labelledby="streetViewTitle" aria-hidden="true">
-    <section class="street-view-card">
-      <header class="street-view-header">
+  <div id="campus360Dialog" class="campus-360-dialog hidden-form" role="dialog" aria-modal="true" aria-labelledby="campus360Title" aria-hidden="true">
+    <section class="campus-360-card">
+      <header class="campus-360-header">
         <div>
-          <h2 id="streetViewTitle">Explore Palo National High School</h2>
-          <p>Explore available Street View imagery, or pan and zoom the satellite map.</p>
+          <h2 id="campus360Title">Campus 360</h2>
+          <p id="campus360Description"></p>
         </div>
-        <button id="streetViewClose" class="street-view-close" type="button" aria-label="Close Google Maps explorer">×</button>
+        <button id="campus360Close" class="street-view-close" type="button" aria-label="Close Campus 360 viewer">×</button>
       </header>
-      <div class="google-map-toolbar">
-        <div class="google-map-tabs" role="tablist" aria-label="Google Maps view">
-          <button id="googleMapTab" class="google-map-tab" type="button" role="tab" aria-selected="false">Satellite map</button>
-          <button id="googleStreetViewTab" class="google-map-tab active" type="button" role="tab" aria-selected="true">Street View</button>
-        </div>
+      <div class="campus-360-stage">
+        <p id="campus360Status" class="campus-360-status" role="status"></p>
+        <div id="campus360Viewer" class="campus-360-viewer"></div>
       </div>
-      <p id="streetViewStatus" class="street-view-status" role="status">Connecting to Google Maps…</p>
-      <iframe id="streetViewFrame" class="street-view-frame hidden-form" title="Google Maps satellite map" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
     </section>
   </div>
 
@@ -143,6 +142,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/logout-confirm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
   <script type="module" src="/js/map.js"></script>
 </body>
 </html>

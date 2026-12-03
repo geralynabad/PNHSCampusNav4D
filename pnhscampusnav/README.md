@@ -58,12 +58,11 @@ Two flags worth knowing:
 - `NODE_ENV=production` — when set, the app refuses to start unless you've
   also set a real `JWT_SECRET` (not the `dev-secret-change-me` default).
   This is a deliberate safety check, not a bug.
-- `GOOGLE_MAPS_API_KEY` — optional; enables the Google Maps satellite and
-  Street View explorer. Enable the Google Maps Embed API and Street View
-  Static API for the key, and restrict it to your website's HTTP referrers and
-  those APIs. The app checks panorama coverage before loading Street View.
-  Satellite maps can be panned and zoomed in the explorer; indoor views are
-  only available if Google has imagery published for the school.
+
+No Google Maps API key is needed. The **Street View** button opens Google's
+official panorama URL in a new tab; Google imagery availability depends on
+their coverage. Campus 360 panoramas are served by the app and stored in
+MySQL/TiDB, with Pannellum loaded from a public CDN.
 
 ## 4. Install and run
 
@@ -157,11 +156,64 @@ entered by hand; there is no way to download them.
 | Tab | What it does |
 |---|---|
 | **Live** | Real-time map + list of every student/staff member currently sharing their location |
-| **Rooms** | Add / edit / delete rooms (click the map to set coordinates), add buildings, draw each building's 3D shape, the campus boundary, and the walkways |
+| **Rooms** | Add / edit / delete rooms (click the map to set coordinates), add buildings, draw each building's 3D shape, the campus boundary and walkways, and manage Campus 360 panoramas |
 | **Users** | Create accounts with any role, change roles, delete accounts |
 | **History** | Pick a tracked user and draw their recent movement trail on the map |
 
-## 6c. Route guide ("Navigate here")
+## 6c. Campus 360 and Street View
+
+To publish an in-app panorama, sign in as admin and open **Rooms** → **Add
+Campus 360 panorama**. Enter a title and optional description, click **Pin
+location on map**, click the intended location, select a 2:1 equirectangular
+JPEG/PNG/WebP image, and save. The server validates the image, resizes it to
+at most 4096×2048, converts it to JPEG at quality 80, and stores the bytes in
+the `panoramas` table (not on the server filesystem). Use the panorama list to
+edit its details/location/image or delete it.
+
+Students and guests see a distinct 360 marker at every published location.
+Selecting a marker opens that panorama in the in-app viewer; the **Campus
+360** button opens the newest one. Drag or touch-drag to look around. The
+**Street View** button opens Google Maps in a separate tab at the current GPS
+location when available, otherwise at the map center.
+
+The public API is `GET /api/panoramas` (metadata only) and
+`GET /api/panoramas/:id/image`; create, update and delete operations require
+admin authentication.
+
+For an existing database, run `server/db/migrations/002_panoramas.sql` once
+against the app database before deploying this version. The same SQL works
+with MySQL/XAMPP and TiDB Cloud. New databases get the table from
+`server/db/schema.sql`.
+
+### Local XAMPP test
+
+1. Start MySQL in XAMPP and import `server/db/migrations/002_panoramas.sql`
+   into `pnhscampusnav` (skip this if you imported the updated full schema).
+2. From `pnhscampusnav`, run `npm install` and `npm start`, then sign in as
+   admin and upload a valid 2:1 panorama from the **Rooms** tab.
+3. Confirm the new pin appears on both the admin and student/guest maps and
+   opens the correct image in the viewer. Test the viewer by touch on a phone
+   or by dragging on desktop.
+4. As a guest/student, confirm the panorama list and image are visible, but
+   POST/PUT/DELETE requests are rejected. Test an invalid aspect ratio and a
+   file over 30 MB to verify upload validation.
+5. Click **Street View** and confirm it opens a new Google Maps tab; the app
+   map should remain open.
+
+### Render test
+
+1. Apply `server/db/migrations/002_panoramas.sql` to the same external
+   MySQL/TiDB database configured for Render. Render's application filesystem
+   is not used for image storage.
+2. Deploy the `street-view` branch with the service root set to
+   `pnhscampusnav`; keep the existing database variables and set
+   `NODE_ENV=production` plus a strong `JWT_SECRET`. No Google Maps key or
+   persistent Render disk is required.
+3. Check `GET /api/health`, then repeat the admin upload and student/guest
+   viewing steps above on the deployed site. Confirm the uploaded panorama
+   remains available after a redeploy.
+
+## 6d. Route guide ("Navigate here")
 
 On the map page, search for a room (or tap its marker) and press
 **Navigate here**. The sidebar shows a *Route guide* card with the destination,
@@ -179,12 +231,8 @@ arrived**: the line, the destination flag and the card all disappear.
   straight, and the card says so.
 - A **Legend** on the map explains every symbol. It is open on large screens,
   closed on phones, and remembers the user's choice.
-- **Explore Google Maps** opens the nearest available Street View panorama
-  around the current campus view, with its capture date when Google provides
-  one. Use the satellite map tab to pan and zoom nearby areas. Google imagery
-  is not live and updates on Google's schedule. Indoor imagery is shown only
-  when Google has published Street View coverage inside the school; the app
-  cannot create that imagery.
+- **Street View** opens Google Maps in a separate tab. Its imagery is not
+  live and updates on Google's schedule; the app cannot create Google imagery.
 
 ## 7. Design notes
 

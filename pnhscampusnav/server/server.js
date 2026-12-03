@@ -10,7 +10,7 @@ const roomRoutes = require("./routes/classrooms");
 const locationRoutes = require("./routes/locations");
 const userRoutes = require("./routes/users");
 const campusRoutes = require("./routes/campus");
-const streetViewRoutes = require("./routes/street-view");
+const panoramaRoutes = require("./routes/panoramas");
 const { registerSocketHandlers } = require("./socket");
 
 const app = express();
@@ -27,7 +27,7 @@ app.use("/api/classrooms", roomRoutes);
 app.use("/api/locations", locationRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/campus", campusRoutes);
-app.use("/api/street-view", streetViewRoutes);
+app.use("/api/panoramas", panoramaRoutes);
 
 let databaseReady = false;
 

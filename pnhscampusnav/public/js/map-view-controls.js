@@ -9,6 +9,7 @@ export function initMapViewControls(map) {
   const buttons = Array.from(controls.querySelectorAll("[data-map-view]"));
   let mode = "3d";
   let baseLayers = [];
+  let appliedMode = null;
 
   const setMode = (nextMode) => {
     mode = nextMode;
@@ -19,20 +20,30 @@ export function initMapViewControls(map) {
     });
 
     if (!map.isStyleLoaded() || !map.getSource(IMAGERY_SOURCE)) return;
+    if (appliedMode === mode) return;
 
     baseLayers.forEach(({ id, visibility }) => {
       if (map.getLayer(id)) {
-        map.setLayoutProperty(id, "visibility", mode === "satellite" ? "none" : visibility);
+        const nextVisibility = mode === "satellite" ? "none" : visibility;
+        if (map.getLayoutProperty(id, "visibility") !== nextVisibility) {
+          map.setLayoutProperty(id, "visibility", nextVisibility);
+        }
       }
     });
-    map.setLayoutProperty(IMAGERY_LAYER, "visibility", mode === "satellite" ? "visible" : "none");
+    const imageryVisibility = mode === "satellite" ? "visible" : "none";
+    if (map.getLayoutProperty(IMAGERY_LAYER, "visibility") !== imageryVisibility) {
+      map.setLayoutProperty(IMAGERY_LAYER, "visibility", imageryVisibility);
+    }
 
     const buildingsLayer = map.getLayer("campus-buildings-3d");
     if (buildingsLayer) {
-      map.setLayoutProperty(buildingsLayer.id, "visibility", mode === "satellite" ? "none" : "visible");
+      const buildingsVisibility = mode === "satellite" ? "none" : "visible";
+      if (map.getLayoutProperty(buildingsLayer.id, "visibility") !== buildingsVisibility) {
+        map.setLayoutProperty(buildingsLayer.id, "visibility", buildingsVisibility);
+      }
     }
 
-    map.fire("basemapchange", { mode });
+    appliedMode = mode;
   };
 
   buttons.forEach((button) => {

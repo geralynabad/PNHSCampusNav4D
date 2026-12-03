@@ -6,6 +6,7 @@
 <title>PNHSCampusNav — Admin Dashboard</title>
 <link rel="icon" type="image/png" href="/favicon.png" />
 <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css" />
 <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -110,6 +111,26 @@
         </div>
 
         <div>
+          <p class="panel-title" id="panoramaFormTitle">Add Campus 360 panorama</p>
+          <div id="panoramaMsg" class="form-msg"></div>
+          <div class="field"><label for="panoramaTitle">Title</label><input id="panoramaTitle" maxlength="150" /></div>
+          <div class="field"><label for="panoramaDescription">Description</label><textarea id="panoramaDescription" rows="3" maxlength="4000"></textarea></div>
+          <div class="field">
+            <label for="panoramaImage">360° equirectangular image</label>
+            <input id="panoramaImage" type="file" accept="image/jpeg,image/png,image/webp" />
+          </div>
+          <p class="hint">Use a 2:1 equirectangular panorama. Images are converted to JPEG and stored in the database.</p>
+          <div class="field-row">
+            <div class="field"><label for="panoramaLat">Latitude</label><input id="panoramaLat" readonly /></div>
+            <div class="field"><label for="panoramaLng">Longitude</label><input id="panoramaLng" readonly /></div>
+          </div>
+          <button id="panoramaPickLocation" class="btn-small" type="button">Pin location on map</button>
+          <button id="panoramaSave" class="btn-primary" type="button">Save panorama</button>
+          <button id="panoramaCancel" class="btn-ghost hidden-form" type="button" style="margin-top:8px;">Cancel edit</button>
+          <ul id="panoramaList" class="manage-list" style="margin-top:12px;"></ul>
+        </div>
+
+        <div>
           <p class="panel-title">All rooms (<span id="roomCount">0</span>)</p>
           <div class="field">
             <label for="roomFilterBuilding">Building</label>
@@ -184,6 +205,8 @@
         <button class="active" type="button" data-map-view="3d" aria-pressed="true">3D Map</button>
         <button type="button" data-map-view="satellite" aria-pressed="false">Satellite</button>
       </div>
+      <a id="streetViewOpen" class="street-view-open" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=11.1583,124.9917" target="_blank" rel="noopener noreferrer">Street View</a>
+      <button id="campus360Open" class="campus-360-open" type="button">Campus 360</button>
       <button id="mapCompass" class="map-compass" type="button" aria-label="Reset map to north" title="Reset map to north">
         <svg class="map-compass-rose" viewBox="0 0 100 100" aria-hidden="true">
           <text class="map-compass-north" x="50" y="17" text-anchor="middle">N</text>
@@ -200,6 +223,7 @@
           <li><span class="lg-cell"><span class="lg lg-self"></span></span>Student sharing live location</li>
           <li><span class="lg-cell"><span class="lg lg-staff"></span></span>Teacher / staff sharing live location</li>
           <li><span class="lg-cell"><span class="lg lg-boundary"></span></span>Campus boundary</li>
+          <li><span class="lg-cell"><span class="lg lg-panorama">360</span></span>Campus 360 panorama</li>
           <li><span class="lg-cell"><span class="lg lg-walkway"></span></span>Walkway (route guide follows these)</li>
           <li><span class="lg-cell"><span class="lg lg-vertex"></span></span>Corner point while drawing</li>
           <li><span class="lg-cell"><span class="lg lg-pick"></span></span>Chosen spot for a room</li>
@@ -238,6 +262,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/logout-confirm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
   <script type="module" src="/js/admin.js"></script>
 </body>
 </html>
