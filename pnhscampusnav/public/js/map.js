@@ -224,7 +224,6 @@ function createPlaceMarker(place, markerClass) {
       `<div class="popup-room">${escapeHtml(place.label)}</div>
        <div class="popup-building">${escapeHtml(placeDescription(place))}</div>
        <div class="popup-actions">
-         <button type="button" class="popup-nav js-set-route-start" data-key="${escapeHtml(place.key)}">Set as start</button>
          <button type="button" class="popup-nav js-set-route-destination" data-key="${escapeHtml(place.key)}">Navigate here</button>
        </div>`
     ))
@@ -410,6 +409,7 @@ function setRouteData(route) {
 function updateNavUI() {
   const active = !!navTarget;
   navPanel.classList.toggle("hidden-form", !active);
+  arrivedBtn.classList.toggle("hidden-form", !active);
   if (!active) return;
   startNavBtn.classList.toggle("hidden-form", !!navStart || watchId !== null);
 }
@@ -543,20 +543,13 @@ function endNavigation(arrived) {
   if (destMarker) { destMarker.remove(); destMarker = null; }
   if (startRouteMarker) { startRouteMarker.remove(); startRouteMarker = null; }
   setRouteData(null);
+  updateNavUI();
   arrivedBtn.classList.remove("near");
-  navPanel.classList.add("hidden-form");
   if (arrived) toast(`You've arrived at ${name}`);
   setCampusRouteBounds(null);
 }
 
 document.addEventListener("click", (e) => {
-  const startButton = e.target.closest(".js-set-route-start");
-  if (startButton) {
-    selectedRouteStart = startButton.dataset.key;
-    const startSelect = document.getElementById("routeStart");
-    if (startSelect) startSelect.value = selectedRouteStart;
-    toast(`Start set to ${routePlaces.get(startButton.dataset.key)?.label || "selected location"}`);
-  }
   const destinationButton = e.target.closest(".js-set-route-destination");
   if (destinationButton) {
     selectedRouteDestination = destinationButton.dataset.key;
