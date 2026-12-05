@@ -176,6 +176,8 @@ function loadBuildingShapes(data) {
 const roomMarkers = new Map();
 const locationMarkers = new Map();
 const routePlaces = new Map();
+let selectedRouteStart = "current";
+let selectedRouteDestination = "";
 let allRooms = [];
 let allLocations = [];
 let allBuildings = [];
@@ -253,6 +255,7 @@ function loadLocations(data) {
 function updateRoutePlaceOptions() {
   const startSelect = document.getElementById("routeStart");
   const destinationSelect = document.getElementById("routeDestination");
+  if (!startSelect || !destinationSelect) return;
   const startValue = startSelect.value;
   const destinationValue = destinationSelect.value;
   const options = Array.from(routePlaces.values()).map((place) =>
@@ -325,7 +328,7 @@ searchInput.addEventListener("input", () => {
     li.innerHTML = `${escapeHtml(place.label)}<div class="room-building">${escapeHtml(placeDescription(place))}</div>
       <div class="search-result-actions">
         <button type="button" class="link-btn js-search-set-start" data-key="${escapeHtml(place.key)}">Set as start</button>
-        <button type="button" class="link-btn js-search-set-destination" data-key="${escapeHtml(place.key)}">Set as destination</button>
+        <button type="button" class="link-btn js-search-set-destination" data-key="${escapeHtml(place.key)}">Navigate here</button>
       </div>`;
     li.addEventListener("click", (event) => {
       if (event.target.closest("button")) return;
@@ -336,13 +339,17 @@ searchInput.addEventListener("input", () => {
     });
     li.querySelector(".js-search-set-start").addEventListener("click", (event) => {
       event.stopPropagation();
-      document.getElementById("routeStart").value = place.key;
+      selectedRouteStart = place.key;
+      const startSelect = document.getElementById("routeStart");
+      if (startSelect) startSelect.value = place.key;
       toast(`Start set to ${place.label}`);
     });
     li.querySelector(".js-search-set-destination").addEventListener("click", (event) => {
       event.stopPropagation();
-      document.getElementById("routeDestination").value = place.key;
-      toast(`Destination set to ${place.label}`);
+      selectedRouteDestination = place.key;
+      const destinationSelect = document.getElementById("routeDestination");
+      if (destinationSelect) destinationSelect.value = place.key;
+      startNavigation(place.key);
     });
     searchResults.appendChild(li);
   });
@@ -474,9 +481,11 @@ function fitPadding() {
   return { top: 90, bottom: open ? lg.getBoundingClientRect().height + 60 : 90, left: 70, right: 70 };
 }
 
-function startNavigation() {
-  const startValue = document.getElementById("routeStart").value;
-  const destinationValue = document.getElementById("routeDestination").value;
+function startNavigation(destinationKey) {
+  const startValue = document.getElementById("routeStart")?.value || selectedRouteStart;
+  const destinationValue = destinationKey ||
+    document.getElementById("routeDestination")?.value ||
+    selectedRouteDestination;
   const destination = routePlaces.get(destinationValue);
   if (!destination) {
     toast("Choose a destination first.");
@@ -543,16 +552,20 @@ function endNavigation(arrived) {
 document.addEventListener("click", (e) => {
   const startButton = e.target.closest(".js-set-route-start");
   if (startButton) {
-    document.getElementById("routeStart").value = startButton.dataset.key;
+    selectedRouteStart = startButton.dataset.key;
+    const startSelect = document.getElementById("routeStart");
+    if (startSelect) startSelect.value = selectedRouteStart;
     toast(`Start set to ${routePlaces.get(startButton.dataset.key)?.label || "selected location"}`);
   }
   const destinationButton = e.target.closest(".js-set-route-destination");
   if (destinationButton) {
-    document.getElementById("routeDestination").value = destinationButton.dataset.key;
-    startNavigation();
+    selectedRouteDestination = destinationButton.dataset.key;
+    const destinationSelect = document.getElementById("routeDestination");
+    if (destinationSelect) destinationSelect.value = selectedRouteDestination;
+    startNavigation(selectedRouteDestination);
   }
 });
-document.getElementById("planRouteBtn").addEventListener("click", startNavigation);
+document.getElementById("planRouteBtn")?.addEventListener("click", () => startNavigation());
 arrivedBtn.addEventListener("click", () => endNavigation(true));
 document.getElementById("cancelNavBtn").addEventListener("click", () => endNavigation(false));
 startNavBtn.addEventListener("click", () => { if (watchId === null) startTracking(); });
