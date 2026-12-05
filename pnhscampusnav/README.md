@@ -60,9 +60,7 @@ Two flags worth knowing:
   This is a deliberate safety check, not a bug.
 
 No Google Maps API key is needed. The **Google Maps Street View** link opens
-Palo National High School's Street View in a new tab. Campus 360 panoramas are
-served by the app and stored in MySQL/TiDB, with Pannellum loaded from a
-public CDN.
+Palo National High School's Street View in a new tab.
 
 ## 4. Install and run
 
@@ -153,62 +151,49 @@ entered by hand; there is no way to download them.
 | Tab | What it does |
 |---|---|
 | **Live** | Real-time map + list of every student/staff member currently sharing their location |
-| **Rooms** | Add / edit / delete rooms (click the map to set coordinates), add buildings, draw each building's 3D shape, the campus boundary and walkways, and manage Campus 360 panoramas |
+| **Rooms** | Add / edit / delete rooms (click the map to set coordinates), add buildings, draw each building's 3D shape, the campus boundary and walkways |
 | **Users** | Create accounts with any role, change roles, delete accounts |
-| **History** | Pick a tracked user and draw their recent movement trail on the map |
+| **History** | Pick a tracked user to view their GPS trail and saved navigation destinations on the map |
 
-## 6c. Campus 360 and Google Maps
+## 6c. Google Maps and destination history
 
-To publish an in-app panorama, sign in as admin and open **Rooms** → **Add
-Campus 360 panorama**. Enter a title and optional description, click **Pin
-location on map**, click the intended location, select a 2:1 equirectangular
-JPEG/PNG/WebP image, and save. The server validates the image, resizes it to
-at most 4096×2048, converts it to JPEG at quality 80, and stores the bytes in
-the `panoramas` table (not on the server filesystem). Use the panorama list to
-edit its details/location/image or delete it.
+The **Google Maps Street View** button opens Palo National High School's
+Street View in a separate tab; it does not replace the in-app map.
 
-Students and guests see a distinct 360 marker at every published location.
-Selecting a marker opens that panorama in the in-app viewer. Drag or
-touch-drag to look around. The **Google Maps Street View** link opens Google
-Maps Street View at Palo National High School in a separate tab.
+When a signed-in student or staff member selects **Navigate here**, the app
+saves a destination snapshot (room, building, coordinates, and time) in
+`destination_logs`. Admins can view these records alongside the user's GPS
+trail in **Trail History**. Guests do not create server-side destination
+records. Destination history starts collecting after this update; older GPS
+points do not contain enough information to determine which destination was
+selected.
 
-The public API is `GET /api/panoramas` (metadata only) and
-`GET /api/panoramas/:id/image`; create, update and delete operations require
-admin authentication.
-
-For an existing database, run `server/db/migrations/002_panoramas.sql` once
-against the app database before deploying this version. The same SQL works
-with MySQL/XAMPP and TiDB Cloud. New databases get the table from
-`server/db/schema.sql`.
+For an existing MySQL/XAMPP or TiDB Cloud database, apply
+`server/db/migrations/003_destination_history.sql` before deploying. New
+databases create the table from `server/db/schema.sql`.
 
 ### Local XAMPP test
 
-1. Start MySQL in XAMPP and import `server/db/migrations/002_panoramas.sql`
-   into `pnhscampusnav` (skip this if you imported the updated full schema).
-2. From `pnhscampusnav`, run `npm install` and `npm start`, then sign in as
-   admin and upload a valid 2:1 panorama from the **Rooms** tab.
-3. Confirm the new pin appears on both the admin and student/guest maps and
-   opens the correct image in the viewer. Test the viewer by touch on a phone
-   or by dragging on desktop.
-4. As a guest/student, confirm the panorama list and image are visible, but
-   POST/PUT/DELETE requests are rejected. Test an invalid aspect ratio and a
-   file over 30 MB to verify upload validation.
-5. Click **Google Maps Street View** and confirm it opens Palo National High
-   School's Street View in a new Google Maps tab; the app map should remain
-   open.
+1. Start MySQL in XAMPP and import `server/db/migrations/003_destination_history.sql`
+   into `pnhscampusnav` (skip this if the updated full schema was imported).
+2. Run `npm start`, sign in as a student, and select **Navigate here** for a
+   room. Confirm the route guide still works.
+3. Sign in as admin, open **History** → **Trail History**, select that student,
+   and show their history. Confirm the destination appears in the list and as
+   a map marker. Selecting the list entry should pan the map to it.
+4. Confirm a guest can navigate without creating a destination record, and
+   that clearing the trail only clears the displayed history, not saved records.
 
-### Render test
+### Render deployment and test
 
-1. Apply `server/db/migrations/002_panoramas.sql` to the same external
-   MySQL/TiDB database configured for Render. Render's application filesystem
-   is not used for image storage.
-2. Deploy the `street-view` branch with the service root set to
-   `pnhscampusnav`; keep the existing database variables and set
-   `NODE_ENV=production` plus a strong `JWT_SECRET`. No Google Maps key or
-   persistent Render disk is required.
-3. Check `GET /api/health`, then repeat the admin upload and student/guest
-   viewing steps above on the deployed site. Confirm the uploaded panorama
-   remains available after a redeploy.
+1. Apply `server/db/migrations/003_destination_history.sql` to the same
+   MySQL/TiDB database used by the Render service.
+2. Deploy the updated application with its service root set to
+   `pnhscampusnav`; retain the existing database variables and set
+   `NODE_ENV=production` plus a strong `JWT_SECRET`.
+3. Check `GET /api/health`, then repeat the student navigation and admin
+   **Trail History** steps above. Confirm the selected destination persists
+   after a redeploy.
 
 ## 6d. Route guide ("Navigate here")
 
@@ -221,7 +206,8 @@ arrived**: the line, the destination flag and the card all disappear.
 **Cancel navigation** ends it early.
 
 - Signed-in students and staff use the route guide while sharing their live
-  location (the same sharing the admin dashboard shows).
+  location (the same sharing the admin dashboard shows). Selecting a
+  destination is also saved to **Trail History** for admin review.
 - **Guests** can use it too, but their location stays on their own device:
   nothing is sent to the server or saved. The button says "Use my location".
 - If no walkway connects the user's spot to the room, the line is dashed and
@@ -316,8 +302,8 @@ role (view-only, not tracked).
 - Google Maps imagery is not live video; capture dates and update schedules
   depend on the provider.
 - The campus map's 3D view is a tilted/rotatable camera over untextured
-  building blocks. Google Street View photos and 360° imagery are separate
-  and only available where Google has coverage.
+  building blocks. Google Street View photos are only available where Google
+  has coverage.
 - The cover hides the surrounding map but does not stop someone physically being outside the boundary: a tracked user outside it still shows up on the admin dashboard if inside the lock area.
 - Room markers sit at ground level and don't follow the 3D height of a building when tilted.
 - No turn-by-turn walking directions — only live position + labeled map.

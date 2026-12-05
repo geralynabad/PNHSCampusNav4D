@@ -24,7 +24,6 @@
   --gold: #b8791a;
   --gold-ring: #d99a2e;
   --gold-soft: #f6e8cc;
-  --panorama: #6b4aa0;
   --red: #a6392a;
   --red-soft: #f6ddd6;
 
@@ -507,72 +506,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   text-decoration: none;
 }
 .google-maps-open:hover { background: var(--forest-50); }
-.campus-360-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 2200;
-  display: grid;
-  place-items: stretch;
-  background: rgba(15, 23, 18, .72);
-}
-.campus-360-card {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-  border-radius: 0;
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-pop);
-}
-.campus-360-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-}
-.campus-360-header h2 { margin: 0; color: var(--forest-900); font-size: 1rem; }
-.campus-360-header p { margin: 4px 0 0; color: var(--ink-soft); font-size: .8rem; }
-.street-view-close {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
-  font-size: 1.8rem;
-  line-height: 1;
-}
-.street-view-close:hover { background: var(--forest-50); }
-.campus-360-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  background: #111;
-}
-.campus-360-viewer {
-  position: absolute;
-  inset: 0;
-}
-.campus-360-status {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  padding: 24px;
-  background: #111;
-  color: #fff;
-  text-align: center;
-}
-.campus-360-status:empty { display: none; }
 @media (max-width: 600px) {
-  .campus-360-header { padding: 10px 12px; }
   .google-maps-open { right: 8px; bottom: 14px; padding: 9px 12px; }
 }
 .map-compass {
@@ -631,6 +565,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   width: 10px; height: 10px; border-radius: 50%; background: var(--red);
   border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4);
 }
+.mk-history-destination { width: 19px; height: 19px; border: 3px solid #fff; border-radius: 50%; background: var(--red); box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 
 /* ---------- Map markers ---------- */
 .mk { transition: transform .12s var(--ease); }
@@ -643,30 +578,6 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   width: 20px; height: 20px; box-sizing: border-box;
   background: var(--red); border-radius: 50%; border: 3px solid #fff;
   box-shadow: 0 0 0 4px rgba(166,57,42,.28), 0 2px 6px rgba(0,0,0,.3);
-}
-.campus360-marker {
-  width: 42px;
-  height: 42px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--panorama);
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(0,0,0,.4);
-  font-size: .68rem;
-  font-weight: 900;
-}
-.campus360-marker:hover { transform: scale(1.08); }
-.lg-panorama {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: var(--panorama);
-  color: #fff;
-  font-size: .48rem;
-  font-weight: 900;
 }
 .maplibregl-marker:hover .mk-room { transform: scale(1.15); }
 
@@ -697,9 +608,13 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .tab.active { color: var(--forest-700); border-bottom-color: var(--forest-700); }
 .tab-panel { display: flex; flex-direction: column; gap: 18px; }
 .panel-enter { animation: fadeRise .22s var(--ease-out) both; }
+.admin-section { padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.admin-section:last-child { border-bottom: 0; }
 
 .field-row { display: flex; gap: 8px; align-items: flex-end; }
 .field-row .field { flex: 1; margin-bottom: 16px; min-width: 0; }
+.field-row.admin-actions { align-items: stretch; }
+.field-row.admin-actions .btn-small { flex: 1; margin: 0; }
 .hint { font-size: 0.78rem; color: var(--ink-soft); margin: -6px 0 12px; line-height: 1.4; }
 .form-msg {
   font-size: 0.82rem; padding: 0 10px; border-radius: var(--radius-s); margin-bottom: 0;
@@ -716,6 +631,8 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   transition: background .15s var(--ease);
 }
 .btn-small:hover { background: var(--forest-800); }
+.btn-small.btn-danger { background: var(--red); }
+.btn-small.btn-danger:hover { background: #812c22; }
 .btn-small:disabled,
 .link-btn:disabled {
   opacity: .5;
@@ -738,6 +655,18 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .link-btn.danger { color: var(--red); }
 .item-actions select { padding: 3px 4px; font-size: 0.78rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
 .empty-note { list-style: none; color: var(--ink-soft); font-size: 0.85rem; font-style: italic; border: none !important; }
+.destination-history-item {
+  width: 100%;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.destination-history-item strong,
+.destination-history-item span { display: block; }
+.destination-history-item span { margin-top: 2px; color: var(--ink-soft); font-size: .75rem; }
 
 .active-list li {
   border: 1px solid var(--line); border-radius: var(--radius-s); padding: 9px 10px; font-size: 0.85rem;
@@ -775,6 +704,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .lg-route { width: 28px; height: 5px; border-radius: 3px; background: var(--route); box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(0,0,0,.18); }
 .lg-direct { width: 28px; height: 0; border-top: 4px dashed var(--route); }
 .lg-boundary { width: 24px; height: 14px; border: 3px solid var(--forest-700); border-radius: 3px; }
+.lg-history-destination { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--red); box-shadow: 0 1px 5px rgba(0,0,0,.35); }
 .lg-walkway { width: 28px; height: 0; border-top: 3px dashed #4a5547; }
 .lg-vertex { width: 10px; height: 10px; border-radius: 50%; background: var(--red); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
 .lg-pick { width: 14px; height: 14px; border-radius: 50%; background: var(--red); border: 3px solid #fff; box-shadow: 0 0 0 3px rgba(166,57,42,.28); box-sizing: content-box; width: 8px; height: 8px; }

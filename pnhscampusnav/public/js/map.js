@@ -4,7 +4,6 @@ import { configBounds, applyBoundary } from "/js/campus-boundary.js";
 import { planRoute, distanceM, walkMinutes } from "/js/routing.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
-import { initCampus360 } from "/js/campus360.js";
 
 const token = localStorage.getItem("pnhs_token");
 const userRaw = localStorage.getItem("pnhs_user");
@@ -61,7 +60,6 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true },
 });
 attachCompassControl(map);
-const campus360 = initCampus360(map);
 
 const sidebarToggle = document.getElementById("sidebarToggle");
 const shell = document.querySelector(".app-shell");
@@ -303,7 +301,7 @@ function updateRoute() {
     navInfo.textContent = "Turn on your location to see the route.";
     navNote.textContent = isGuest
       ? "Your location is only used on this device. Nothing is sent to the school."
-      : "Your live position will be visible to the school while you share it.";
+      : "Your live position is visible to the school while sharing. This destination is saved in your Trail History.";
     setRouteData(null);
     return;
   }
@@ -329,6 +327,7 @@ function updateRoute() {
       : "The walkways haven't been mapped yet, so this is a straight line. Follow the dashed line.";
   }
   if (lastPos.accuracy && lastPos.accuracy > 40) note += ` GPS is rough right now (about ${Math.round(lastPos.accuracy)} m).`;
+  if (!isGuest) note += " This destination is saved in your Trail History.";
   navNote.textContent = note;
 
   if (needFit) {
@@ -350,6 +349,7 @@ function startNavigation(id) {
   const entry = roomMarkers.get(id);
   if (!entry) return;
   const c = entry.data;
+  if (!isGuest) saveDestinationHistory(c.id);
   if (destMarker) { destMarker.remove(); destMarker = null; }
   navTarget = { id, name: c.name || `Room ${c.room_number}`, lat: c.lat, lng: c.lng };
   destMarker = new maplibregl.Marker({ element: makeEl("mk-dest-wrap", '<span class="mk-dest"></span>'), anchor: "center" })
@@ -359,6 +359,24 @@ function startNavigation(id) {
   needFit = true;
   updateNavUI();
   updateRoute();
+}
+
+async function saveDestinationHistory(classroomId) {
+  try {
+    const response = await fetch("/api/locations/destinations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: JSON.stringify({ classroom_id: classroomId }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Destination history could not be saved.");
+  } catch (error) {
+    console.error("Destination history could not be saved:", error);
+    toast("Destination could not be added to Trail History.");
+  }
 }
 
 function endNavigation(arrived) {
@@ -509,5 +527,4 @@ map.on("load", async () => {
   await loadWalkways();
   initRouteLayers();
   loadRooms();
-  campus360.load().catch((error) => console.error("Campus 360 panoramas could not be loaded:", error));
 });

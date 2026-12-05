@@ -56,6 +56,20 @@ CREATE TABLE IF NOT EXISTS location_logs (
   INDEX idx_logs_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS destination_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  classroom_id INT NULL,
+  destination_name VARCHAR(150) NOT NULL,
+  building_name VARCHAR(150) NOT NULL,
+  lat DOUBLE NOT NULL,
+  lng DOUBLE NOT NULL,
+  requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE SET NULL,
+  INDEX idx_destination_user_time (user_id, requested_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS settings (
   key_name VARCHAR(60) PRIMARY KEY,
   value LONGTEXT
@@ -65,15 +79,4 @@ CREATE TABLE IF NOT EXISTS school_boundary (
   id TINYINT UNSIGNED PRIMARY KEY,
   geojson JSON NOT NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS panoramas (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  title VARCHAR(150) NOT NULL,
-  description TEXT NULL,
-  lat DOUBLE NOT NULL,
-  lng DOUBLE NOT NULL,
-  image MEDIUMBLOB NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_panoramas_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -3,7 +3,6 @@ import { CAMPUS_CENTER, DEFAULT_VIEW, MAP_STYLE_URL } from "/js/campus-config.js
 import { configBounds, applyBoundary, boundaryLatLngs, setMaskVisible } from "/js/campus-boundary.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
-import { initCampus360 } from "/js/campus360.js";
 
 const token = localStorage.getItem("pnhs_token");
 const userRaw = localStorage.getItem("pnhs_user");
@@ -66,7 +65,6 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true },
 });
 attachCompassControl(map);
-const campus360 = initCampus360(map);
 
 window.addEventListener("resize", () => {
   map.resize();
@@ -136,7 +134,6 @@ document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     if (btn.dataset.tab === activeTab) return;
     if (isDrawing()) cancelDrawing();
-    if (btn.dataset.tab !== "classrooms") cancelPanoramaPick();
     activeTab = btn.dataset.tab;
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     ["live", "classrooms", "users", "history"].forEach((t) => {
@@ -151,7 +148,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
       }
     });
     const loading = activeTab === "classrooms"
-      ? Promise.all([loadBuildings(), loadBuildingList()])
+      ? loadBuildings()
       : activeTab === "users"
         ? loadUsers()
         : activeTab === "history"
@@ -327,9 +324,6 @@ socket.on("auth-error", (msg) => { alert(msg); window.location.href = "/index.ht
 // ---------- ROOMS: manage ----------
 let editingId = null;
 let pickMarker = null;
-let panoramaPickMode = false;
-let panoramaPickMarker = null;
-let editingPanoramaId = null;
 let drawMode = null; // null | { kind: "building", id } | { kind: "boundary" } | { kind: "walkway" }
 const isDrawing = () => drawMode !== null;
 let drawPoints = []; // [{lat,lng}, ...] while drawing
@@ -340,16 +334,6 @@ map.on("click", (e) => {
     addDrawPoint(e.lngLat.lat, e.lngLat.lng);
     return;
   }
-  if (panoramaPickMode) {
-    $("panoramaLat").value = e.lngLat.lat.toFixed(6);
-    $("panoramaLng").value = e.lngLat.lng.toFixed(6);
-    if (panoramaPickMarker) panoramaPickMarker.setLngLat(e.lngLat);
-    else panoramaPickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" }).setLngLat(e.lngLat).addTo(map);
-    panoramaPickMode = false;
-    map.getCanvas().style.cursor = "";
-    $("panoramaPickLocation").textContent = "Pin location on map";
-    return;
-  }
   if (activeTab !== "classrooms") return;
   $("roomLat").value = e.lngLat.lat.toFixed(6);
   $("roomLng").value = e.lngLat.lng.toFixed(6);
@@ -357,172 +341,13 @@ map.on("click", (e) => {
   else pickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" }).setLngLat(e.lngLat).addTo(map);
 });
 
-function cancelPanoramaPick() {
-  panoramaPickMode = false;
-  map.getCanvas().style.cursor = "";
-  $("panoramaPickLocation").textContent = "Pin location on map";
-}
 
-$("panoramaPickLocation").addEventListener("click", () => {
-  panoramaPickMode = !panoramaPickMode;
-  map.getCanvas().style.cursor = panoramaPickMode ? "crosshair" : "";
-  $("panoramaPickLocation").textContent = panoramaPickMode ? "Click the map to pin" : "Pin location on map";
-});
-
-function resetPanoramaForm() {
-  editingPanoramaId = null;
-  $("panoramaTitle").value = "";
-  $("panoramaDescription").value = "";
-  $("panoramaImage").value = "";
-  $("panoramaLat").value = "";
-  $("panoramaLng").value = "";
-  $("panoramaFormTitle").textContent = "Add Campus 360 panorama";
-  $("panoramaSave").textContent = "Save panorama";
-  $("panoramaCancel").classList.add("hidden-form");
-  if (panoramaPickMarker) {
-    panoramaPickMarker.remove();
-    panoramaPickMarker = null;
-  }
-  cancelPanoramaPick();
-}
-
-function editPanorama(panorama) {
-  resetPanoramaForm();
-  editingPanoramaId = panorama.id;
-  $("panoramaTitle").value = panorama.title;
-  $("panoramaDescription").value = panorama.description || "";
-  $("panoramaLat").value = Number(panorama.lat).toFixed(6);
-  $("panoramaLng").value = Number(panorama.lng).toFixed(6);
-  $("panoramaFormTitle").textContent = "Edit Campus 360 panorama";
-  $("panoramaSave").textContent = "Update panorama";
-  $("panoramaCancel").classList.remove("hidden-form");
-  panoramaPickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" })
-    .setLngLat([Number(panorama.lng), Number(panorama.lat)])
-    .addTo(map);
-}
-
-function renderPanoramaList(panoramas) {
-  const list = $("panoramaList");
-  list.replaceChildren();
-  if (!panoramas.length) {
-    const empty = document.createElement("li");
-    empty.className = "empty-note";
-    empty.textContent = "No Campus 360 panoramas yet.";
-    list.appendChild(empty);
-    return;
-  }
-
-  panoramas.forEach((panorama) => {
-    const item = document.createElement("li");
-    item.innerHTML = `<div class="item-main"><div class="item-title">${escapeHtml(panorama.title)}</div>
-      <div class="item-sub">${Number(panorama.lat).toFixed(5)}, ${Number(panorama.lng).toFixed(5)}</div></div>
-      <div class="item-actions"><button class="link-btn" data-act="edit">Edit</button><button class="link-btn danger" data-act="delete">Delete</button></div>`;
-    item.querySelector('[data-act="edit"]').addEventListener("click", () => editPanorama(panorama));
-    item.querySelector('[data-act="delete"]').addEventListener("click", async () => {
-      if (!confirm(`Delete the panorama "${panorama.title}"?`)) return;
-      try {
-        await api(`/api/panoramas/${panorama.id}`, "DELETE");
-        if (String(editingPanoramaId) === String(panorama.id)) resetPanoramaForm();
-        await loadPanoramas();
-        flash($("panoramaMsg"), "Panorama deleted.", true);
-      } catch (error) {
-        flash($("panoramaMsg"), error.message, false);
-      }
-    });
-    list.appendChild(item);
-  });
-}
-
-async function loadPanoramas() {
-  try {
-    const panoramas = await campus360.load();
-    renderPanoramaList(panoramas);
-    return panoramas;
-  } catch (error) {
-    flash($("panoramaMsg"), error.message, false);
-    throw error;
-  }
-}
-
-$("panoramaCancel").addEventListener("click", resetPanoramaForm);
-$("panoramaSave").addEventListener("click", async () => {
-  const title = $("panoramaTitle").value.trim();
-  const description = $("panoramaDescription").value.trim();
-  const latValue = $("panoramaLat").value.trim();
-  const lngValue = $("panoramaLng").value.trim();
-  const lat = Number(latValue);
-  const lng = Number(lngValue);
-  const image = $("panoramaImage").files[0];
-  if (!title || title.length > 150 || description.length > 4000) {
-    flash($("panoramaMsg"), "Title is required (maximum 150 characters); description must be 4000 characters or fewer.", false);
-    return;
-  }
-  if (!latValue || !lngValue || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
-      !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    flash($("panoramaMsg"), "Pin a valid map location before saving.", false);
-    return;
-  }
-  if (!editingPanoramaId && !image) {
-    flash($("panoramaMsg"), "Choose a 360° panorama image to upload.", false);
-    return;
-  }
-  if (image && (!["image/jpeg", "image/png", "image/webp"].includes(image.type) || image.size > 30 * 1024 * 1024)) {
-    flash($("panoramaMsg"), "Choose a JPEG, PNG, or WebP image no larger than 30 MB.", false);
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append("title", title);
-  formData.append("description", description);
-  formData.append("lat", String(lat));
-  formData.append("lng", String(lng));
-  if (image) formData.append("image", image);
-
-  try {
-    const response = await fetch(
-      editingPanoramaId ? `/api/panoramas/${editingPanoramaId}` : "/api/panoramas",
-      {
-        method: editingPanoramaId ? "PUT" : "POST",
-        headers: { Authorization: "Bearer " + token },
-        body: formData,
-      },
-    );
-    const result = await response.json().catch(() => ({}));
-    if (response.status === 401) {
-      localStorage.clear();
-      window.location.href = "/index.html";
-      return;
-    }
-    if (!response.ok) throw new Error(result.error || "Panorama could not be saved.");
-    resetPanoramaForm();
-    await loadPanoramas();
-    flash($("panoramaMsg"), "Panorama saved.", true);
-  } catch (error) {
-    flash($("panoramaMsg"), error.message, false);
-  }
-});
 
 async function loadBuildings() {
   const { buildings } = await api("/api/classrooms/buildings");
-  const sel = $("roomBuilding");
-  const current = sel.value;
-  sel.innerHTML = buildings.length
-    ? buildings.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("")
-    : '<option value="" selected disabled>Add a building first</option>';
-  if (current) sel.value = current;
-  renderRoomFilterBuildings(buildings);
+  allBuildings = buildings;
+  renderBuildingList();
 }
-
-function renderRoomFilterBuildings(buildings) {
-  const sel = $("roomFilterBuilding");
-  if (!sel) return;
-  const current = sel.value;
-  sel.innerHTML = `<option value="">All buildings</option>${buildings.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("")}`;
-  if (current) sel.value = current;
-  renderRoomList();
-}
-
-$("roomFilterBuilding").addEventListener("change", renderRoomList);
 
 function resetRoomForm() {
   editingId = null;
@@ -575,21 +400,21 @@ $("addBuilding").addEventListener("click", async () => {
     return flash($("formMsg"), "Building name must be between 2 and 150 characters.", false);
   }
   try {
-    await api("/api/classrooms/buildings", "POST", { name });
+    const { id } = await api("/api/classrooms/buildings", "POST", { name });
     $("buildingName").value = "";
     await loadBuildings();
-    await loadBuildingList();
-    flash($("formMsg"), "Building added successfully. A 3D shape is optional.", true);
+    $("roomBuilding").value = String(id);
+    updateBuildingActions();
+    flash($("formMsg"), "Building added.", true);
   } catch (err) {
     flash($("formMsg"), err.message, false);
   }
 });
 
 function renderRoomList() {
-  const filterBuilding = Number($("roomFilterBuilding").value);
   const select = $("roomList");
   const current = select.value;
-  const rooms = allRooms.filter((room) => !filterBuilding || room.building_id === filterBuilding);
+  const rooms = allRooms;
   $("roomCount").textContent = rooms.length;
   select.innerHTML = rooms.length ? rooms.map((room) => {
     const label = `${room.name || room.room_number} — Room ${room.room_number}${room.floor ? ` — ${formatFloor(room.floor)}` : ""}`;
@@ -900,25 +725,19 @@ function renderWalkwayList() {
   });
 }
 
-async function loadBuildingList() {
-  const { buildings } = await api("/api/classrooms/buildings");
-  allBuildings = buildings;
-  renderBuildingList();
-}
-
 function renderBuildingList() {
-  const select = $("buildingList");
-  if (!select) return;
+  const select = $("roomBuilding");
   const current = select.value;
   select.innerHTML = allBuildings.length ? allBuildings.map((building) =>
     `<option value="${building.id}">${escapeHtml(building.name)}</option>`
   ).join("") : '<option value="" selected disabled>No buildings available</option>';
   if (current) select.value = current;
   updateBuildingActions();
+  renderRoomList();
 }
 
 function selectedBuilding() {
-  const id = Number($("buildingList").value);
+  const id = Number($("roomBuilding").value);
   return allBuildings.find((building) => building.id === id) || null;
 }
 
@@ -935,7 +754,10 @@ function updateBuildingActions() {
   $("buildingDelete").disabled = false;
 }
 
-$("buildingList").addEventListener("change", updateBuildingActions);
+$("roomBuilding").addEventListener("change", () => {
+  updateBuildingActions();
+  renderRoomList();
+});
 
 $("buildingDraw").addEventListener("click", () => {
   const building = selectedBuilding();
@@ -949,7 +771,6 @@ $("buildingDelete").addEventListener("click", async () => {
   try {
     await api("/api/classrooms/buildings/" + building.id, "DELETE");
     await loadBuildings();
-    await loadBuildingList();
     await loadBuildingShapes();
     await refreshRooms();
   } catch (err) {
@@ -1033,11 +854,11 @@ $("createUser").addEventListener("click", async () => {
 });
 
 // ---------- HISTORY ----------
-let trailLineId = null;
+let destinationMarkers = [];
 async function loadHistoryUsers() {
   const { users } = await api("/api/users");
   const trackedUsers = users
-    .filter((u) => u.role !== "admin")
+    .filter((u) => u.role !== "admin" && !["pending", "rejected"].includes(u.approval_status))
     .map((u) => `<option value="${u.id}">${escapeHtml(u.full_name)} (${u.role})</option>`);
   $("historyUser").innerHTML = trackedUsers.length
     ? trackedUsers.join("")
@@ -1048,43 +869,108 @@ function clearTrail() {
   if (map.getLayer("trail-line")) map.removeLayer("trail-line");
   if (map.getLayer("trail-points")) map.removeLayer("trail-points");
   if (map.getSource("trail")) map.removeSource("trail");
+  destinationMarkers.forEach((marker) => marker.remove());
+  destinationMarkers = [];
+  $("destinationHistory").innerHTML = '<li class="empty-note">Select a user and show their trail history.</li>';
   $("historySummary").textContent = "";
 }
+
+function renderDestinationHistory(destinations) {
+  const list = $("destinationHistory");
+  list.replaceChildren();
+  if (!destinations.length) {
+    list.innerHTML = '<li class="empty-note">No saved destinations for this user.</li>';
+    return;
+  }
+
+  destinations.forEach((destination) => {
+    const time = new Date(destination.requested_at);
+    const timeLabel = Number.isNaN(time.getTime()) ? String(destination.requested_at) : time.toLocaleString();
+    const name = destination.destination_name || "Campus destination";
+    const building = destination.building_name || "";
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "destination-history-item";
+    button.innerHTML = `<strong>${escapeHtml(name)}</strong><span>${escapeHtml(building)} · ${escapeHtml(timeLabel)}</span>`;
+
+    const marker = new maplibregl.Marker({ element: makeEl("mk-history-destination"), anchor: "center" })
+      .setLngLat([Number(destination.lng), Number(destination.lat)])
+      .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
+        `<div class="popup-room">${escapeHtml(name)}</div><div class="popup-building">${escapeHtml(building)} · ${escapeHtml(timeLabel)}</div>`
+      ))
+      .addTo(map);
+    destinationMarkers.push(marker);
+    button.addEventListener("click", () => {
+      map.flyTo({ center: marker.getLngLat(), zoom: 19.3, duration: 600 });
+      marker.togglePopup();
+    });
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+}
+
 $("clearTrail").addEventListener("click", clearTrail);
 $("showTrail").addEventListener("click", async () => {
   const id = $("historyUser").value;
   if (!id) return;
   clearTrail();
   try {
-    const { history } = await api("/api/locations/history/" + id);
-    if (history.length === 0) {
-      $("historySummary").textContent = "No location history recorded for this user yet.";
-      return;
-    }
+    const { history, destinations = [] } = await api("/api/locations/history/" + id);
+    renderDestinationHistory(destinations);
     const points = history.slice().reverse().map((h) => [h.lng, h.lat]);
-    map.addSource("trail", {
-      type: "geojson",
-      data: {
-        type: "FeatureCollection",
-        features: [
-          { type: "Feature", geometry: { type: "LineString", coordinates: points }, properties: {} },
-          ...points.map((c, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { end: i === points.length - 1 ? 1 : 0, start: i === 0 ? 1 : 0 } })),
-        ],
-      },
-    });
-    map.addLayer({ id: "trail-line", type: "line", source: "trail", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#b8791a", "line-width": 4, "line-opacity": 0.85 } });
-    map.addLayer({
-      id: "trail-points", type: "circle", source: "trail", filter: ["==", ["geometry-type"], "Point"],
-      paint: {
-        "circle-radius": 7,
-        "circle-color": ["case", ["==", ["get", "start"], 1], "#245e30", ["==", ["get", "end"], 1], "#9c3b2c", "#b8791a"],
-        "circle-stroke-width": 2, "circle-stroke-color": "#fff",
-      },
-    });
-    const lons = points.map((p) => p[0]), lats = points.map((p) => p[1]);
-    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, maxZoom: 19.5, duration: 600 });
-    $("historySummary").textContent =
-      `${history.length} point(s), from ${history[history.length - 1].logged_at} to ${history[0].logged_at}.`;
+    if (points.length) {
+      const features = [
+        ...(points.length > 1
+          ? [{ type: "Feature", geometry: { type: "LineString", coordinates: points }, properties: {} }]
+          : []),
+        ...points.map((coordinates, index) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates },
+          properties: { end: index === points.length - 1 ? 1 : 0, start: index === 0 ? 1 : 0 },
+        })),
+      ];
+      map.addSource("trail", { type: "geojson", data: { type: "FeatureCollection", features } });
+      if (points.length > 1) {
+        map.addLayer({
+          id: "trail-line",
+          type: "line",
+          source: "trail",
+          filter: ["==", ["geometry-type"], "LineString"],
+          paint: { "line-color": "#b8791a", "line-width": 4, "line-opacity": 0.85 },
+        });
+      }
+      map.addLayer({
+        id: "trail-points",
+        type: "circle",
+        source: "trail",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 7,
+          "circle-color": ["case", ["==", ["get", "start"], 1], "#245e30", ["==", ["get", "end"], 1], "#9c3b2c", "#b8791a"],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#fff",
+        },
+      });
+    }
+
+    const locations = [
+      ...points,
+      ...destinations.map((destination) => [Number(destination.lng), Number(destination.lat)]),
+    ];
+    if (locations.length === 1) {
+      map.flyTo({ center: locations[0], zoom: 19.3, duration: 600 });
+    } else if (locations.length > 1) {
+      const lons = locations.map(([lng]) => lng);
+      const lats = locations.map(([, lat]) => lat);
+      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, maxZoom: 19.5, duration: 600 });
+    }
+    const summary = [];
+    if (history.length) summary.push(`${history.length} GPS point(s)`);
+    if (destinations.length) summary.push(`${destinations.length} destination(s)`);
+    $("historySummary").textContent = summary.length
+      ? `${summary.join(" · ")} shown.`
+      : "No trail or destination history recorded for this user yet.";
   } catch (err) {
     $("historySummary").textContent = err.message;
   }
@@ -1093,17 +979,13 @@ $("showTrail").addEventListener("click", async () => {
 initLegend();
 
 map.on("load", async () => {
-const errors = [];
-for (const load of [loadBuildingShapes, () => loadBoundary(true), loadWalkways, refreshRooms]) {
-  try {
-    await load();
-  } catch (error) {
-    errors.push(error.message);
+  const errors = [];
+  for (const load of [loadBuildingShapes, () => loadBoundary(true), loadWalkways, refreshRooms]) {
+    try {
+      await load();
+    } catch (error) {
+      errors.push(error.message);
+    }
   }
-}
-await loadPanoramas().catch((error) => {
-  errors.push(error.message);
-  console.error("Campus 360 panoramas could not be loaded:", error);
-});
-if (errors.length) flash($("formMsg"), `Some admin map data could not be loaded: ${errors.join(" ")}`, false);
+  if (errors.length) flash($("formMsg"), `Some admin map data could not be loaded: ${errors.join(" ")}`, false);
 });

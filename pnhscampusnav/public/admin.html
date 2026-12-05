@@ -6,7 +6,6 @@
 <title>PNHSCampusNav — Admin Dashboard</title>
 <link rel="icon" type="image/png" href="/favicon.png" />
 <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css" />
 <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -53,7 +52,7 @@
       </section>
 
       <section id="tab-classrooms" class="tab-panel" style="display:none;">
-        <div>
+        <div class="admin-section">
           <p class="panel-title" id="roomFormTitle">Add a room</p>
           <div id="formMsg" class="form-msg"></div>
           <div class="field">
@@ -73,72 +72,38 @@
           <button id="cancelEdit" class="btn-ghost hidden-form" type="button" style="margin-top:8px;">Cancel edit</button>
         </div>
 
-        <div>
-          <p class="panel-title">Add a building</p>
+        <div class="admin-section">
+          <p class="panel-title">Buildings</p>
           <div class="field-row">
-            <div class="field"><label for="buildingName">Building name</label><input id="buildingName" placeholder="Building name" minlength="2" maxlength="150" required /></div>
-            <button id="addBuilding" class="btn-small" type="button">Add building</button>
+            <div class="field"><label for="buildingName">New building</label><input id="buildingName" placeholder="Building name" minlength="2" maxlength="150" required /></div>
+            <button id="addBuilding" class="btn-small" type="button">Add</button>
+          </div>
+          <p class="panel-title">3D building shape</p>
+          <div class="field-row admin-actions">
+            <button id="buildingDraw" class="btn-small" type="button" disabled>Draw shape</button>
+            <button id="buildingDelete" class="btn-small btn-danger" type="button" disabled>Remove building</button>
           </div>
         </div>
 
-        <div>
-          <p class="panel-title">Campus boundary</p>
-          <div class="field-row">
+        <div class="admin-section">
+          <p class="panel-title">Campus layout</p>
+          <div class="field-row admin-actions">
             <button id="drawBoundary" class="btn-small tooltip-trigger" type="button" data-tooltip="Draw or edit the school's outline. Drag existing corners or click to add corners." aria-label="Draw or edit campus boundary">Draw boundary</button>
-              <button id="clearBoundary" class="link-btn danger hidden-form tooltip-trigger" type="button" data-tooltip="No boundary yet — the map shows the surrounding area." aria-label="Remove campus boundary">Remove boundary</button>
+            <button id="clearBoundary" class="btn-small btn-danger hidden-form tooltip-trigger" type="button" data-tooltip="Remove the saved campus boundary." aria-label="Remove campus boundary">Remove boundary</button>
           </div>
-        </div>
-
-        <div>
-          <p class="panel-title">Walkways (route guide)</p>
           <button id="drawWalkway" class="btn-small" type="button">Draw walkway</button>
           <ul id="walkwayList" class="manage-list"></ul>
         </div>
 
-        <div>
-          <p class="panel-title">3D building shapes</p>
-          <div class="field">
-            <label for="buildingList">Building</label>
-            <select id="buildingList"></select>
-          </div>
-          <div id="buildingListActions" class="field-row">
-            <button id="buildingDraw" class="btn-small" type="button">Draw shape</button>
-            <button id="buildingDelete" class="link-btn danger" type="button">Delete</button>
-          </div>
-        </div>
-
-        <div>
-          <p class="panel-title" id="panoramaFormTitle">Add Campus 360 panorama</p>
-          <div id="panoramaMsg" class="form-msg"></div>
-          <div class="field"><label for="panoramaTitle">Title</label><input id="panoramaTitle" maxlength="150" required /></div>
-          <div class="field"><label for="panoramaDescription">Description</label><textarea id="panoramaDescription" rows="3" maxlength="4000"></textarea></div>
-          <div class="field">
-            <label for="panoramaImage">360° equirectangular image</label>
-            <input id="panoramaImage" type="file" accept="image/jpeg,image/png,image/webp" />
-          </div>
-          <div class="field-row">
-            <div class="field"><label for="panoramaLat">Latitude</label><input id="panoramaLat" readonly /></div>
-            <div class="field"><label for="panoramaLng">Longitude</label><input id="panoramaLng" readonly /></div>
-          </div>
-          <button id="panoramaPickLocation" class="btn-small" type="button">Pin location on map</button>
-          <button id="panoramaSave" class="btn-primary" type="button">Save panorama</button>
-          <button id="panoramaCancel" class="btn-ghost hidden-form" type="button" style="margin-top:8px;">Cancel edit</button>
-          <ul id="panoramaList" class="manage-list" style="margin-top:12px;"></ul>
-        </div>
-
-        <div>
+        <div class="admin-section">
           <p class="panel-title">All rooms (<span id="roomCount">0</span>)</p>
-          <div class="field">
-            <label for="roomFilterBuilding">Building</label>
-            <select id="roomFilterBuilding"></select>
-          </div>
           <div class="field">
             <label for="roomList">Room</label>
             <select id="roomList"></select>
           </div>
-          <div id="roomListActions" class="field-row">
-            <button id="roomEdit" class="btn-small" type="button" disabled>Edit</button>
-            <button id="roomDelete" class="link-btn danger" type="button" disabled>Delete</button>
+          <div class="field-row admin-actions">
+            <button id="roomEdit" class="btn-small" type="button" disabled>Edit room</button>
+            <button id="roomDelete" class="btn-small btn-danger" type="button" disabled>Remove room</button>
           </div>
         </div>
       </section>
@@ -166,14 +131,15 @@
 
       <section id="tab-history" class="tab-panel" style="display:none;">
         <div>
-          <p class="panel-title">Location history</p>
+          <p class="panel-title">Trail History</p>
           <div class="field">
             <label for="historyUser">Tracked user</label>
             <select id="historyUser"></select>
           </div>
-          <button id="showTrail" class="btn-primary" type="button" disabled><span class="btn-label">Show recent trail on map</span></button>
+          <button id="showTrail" class="btn-primary" type="button" disabled><span class="btn-label">Show trail history on map</span></button>
           <button id="clearTrail" class="btn-ghost" type="button" style="margin-top:8px;">Clear trail</button>
           <p id="historySummary" class="hint" style="margin-top:12px;"></p>
+          <ul id="destinationHistory" class="manage-list"></ul>
         </div>
       </section>
 
@@ -214,7 +180,7 @@
           <li><span class="lg-cell"><span class="lg lg-self"></span></span>Student sharing live location</li>
           <li><span class="lg-cell"><span class="lg lg-staff"></span></span>Teacher / staff sharing live location</li>
           <li><span class="lg-cell"><span class="lg lg-boundary"></span></span>Campus boundary</li>
-          <li><span class="lg-cell"><span class="lg lg-panorama">360</span></span>Campus 360 panorama</li>
+          <li><span class="lg-cell"><span class="lg lg-history-destination"></span></span>Saved destination</li>
           <li><span class="lg-cell"><span class="lg lg-walkway"></span></span>Walkway (route guide follows these)</li>
           <li><span class="lg-cell"><span class="lg lg-vertex"></span></span>Corner point while drawing</li>
           <li><span class="lg-cell"><span class="lg lg-pick"></span></span>Chosen spot for a room</li>
@@ -251,25 +217,8 @@
     </div>
   </div>
 
-  <div id="campus360Dialog" class="campus-360-dialog hidden-form" role="dialog" aria-modal="true" aria-labelledby="campus360Title" aria-hidden="true">
-    <section class="campus-360-card">
-      <header class="campus-360-header">
-        <div>
-          <h2 id="campus360Title">Campus 360</h2>
-          <p id="campus360Description"></p>
-        </div>
-        <button id="campus360Close" class="street-view-close" type="button" aria-label="Close Campus 360 viewer">×</button>
-      </header>
-      <div class="campus-360-stage">
-        <p id="campus360Status" class="campus-360-status" role="status"></p>
-        <div id="campus360Viewer" class="campus-360-viewer"></div>
-      </div>
-    </section>
-  </div>
-
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/logout-confirm.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
   <script type="module" src="/js/admin.js"></script>
 </body>
 </html>
