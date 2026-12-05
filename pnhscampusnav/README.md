@@ -210,7 +210,7 @@ shortest connected path through the mapped walkable graph. Routes from outside
 the campus pass through the pinned Main Gate; routes into a building use one of
 that building's pinned entrances. If the required graph is missing or
 disconnected, the app displays **No walkable route found.** It never draws a
-straight-line fallback. When the destination is reached, press **I've arrived**;
+straight-line fallback. When the destination is reached, press **I have arrived**;
 **Cancel navigation** ends the route early.
 
 - Signed-in students and staff use the route guide while sharing their live

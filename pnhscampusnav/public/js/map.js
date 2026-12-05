@@ -363,7 +363,6 @@ let navTarget = null;
 let destMarker = null;
 let lastPos = null;   // { lat, lng, accuracy }
 let needFit = false;
-let routeAvailable = false;
 
 function toast(message) {
   toastEl.textContent = message;
@@ -385,9 +384,9 @@ function initRouteLayers() {
   map.addSource("route", { type: "geojson", data: empty });
   const round = { "line-cap": "round", "line-join": "round" };
   map.addLayer({ id: "route-casing", type: "line", source: "route", layout: round,
-    paint: { "line-color": "#ffffff", "line-width": 10, "line-opacity": 0.95 } });
+    paint: { "line-color": "#ffffff", "line-width": 12, "line-opacity": 0.95 } });
   map.addLayer({ id: "route-line", type: "line", source: "route", layout: round,
-    paint: { "line-color": "#2563c9", "line-width": 6 } });
+    paint: { "line-color": "#2563c9", "line-width": 8 } });
 }
 
 function setRouteData(route) {
@@ -406,7 +405,6 @@ function updateNavUI() {
   navPanel.classList.toggle("hidden-form", !active);
   if (!active) return;
   startNavBtn.classList.toggle("hidden-form", !!navStart || watchId !== null);
-  arrivedBtn.classList.toggle("hidden-form", !routeAvailable);
 }
 
 function updateRoute() {
@@ -418,7 +416,6 @@ function updateRoute() {
       ? "Your location is only used on this device. Nothing is sent to the school."
       : "Your live position is visible to the school while sharing. This destination is saved in your Trail History.";
     setRouteData(null);
-    routeAvailable = false;
     updateNavUI();
     return;
   }
@@ -426,7 +423,6 @@ function updateRoute() {
     navInfo.textContent = "Finding your location…";
     navNote.textContent = "";
     setRouteData(null);
-    routeAvailable = false;
     updateNavUI();
     return;
   }
@@ -443,7 +439,6 @@ function updateRoute() {
   });
   setCampusRouteBounds(route);
   setRouteData(route);
-  routeAvailable = !!route;
   updateNavUI();
 
   if (!route) {
@@ -458,7 +453,7 @@ function updateRoute() {
   arrivedBtn.classList.toggle("near", near);
   navInfo.textContent = near ? "You're almost there" : `${fmtDist(route.distanceM)} · about ${walkMinutes(route.distanceM)} min walk`;
 
-  let note = near ? "Tap “I've arrived” when you get there." : "Follow the blue line along mapped walkable paths.";
+  let note = near ? "Tap “I have arrived” when you get there." : "Follow the highlighted blue route along mapped walkable paths.";
   if (lastPos && !navStart && lastPos.accuracy > 40) note += ` GPS is rough right now (about ${Math.round(lastPos.accuracy)} m).`;
   if (route.passesMainGate) note += " This route passes through the Main Gate.";
   if (!isGuest) note += " This destination is saved in your Trail History.";
@@ -535,7 +530,6 @@ function endNavigation(arrived) {
   const name = navTarget.label;
   navStart = null;
   navTarget = null;
-  routeAvailable = false;
   needFit = false;
   if (destMarker) { destMarker.remove(); destMarker = null; }
   if (startRouteMarker) { startRouteMarker.remove(); startRouteMarker = null; }
