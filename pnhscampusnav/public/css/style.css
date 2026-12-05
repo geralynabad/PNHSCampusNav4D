@@ -303,8 +303,8 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .sidebar-toggle:hover { background: var(--forest-800); }
 .app-shell.sidebar-collapsed { grid-template-columns: 0 1fr; }
 .app-shell.sidebar-collapsed .sidebar {
-  padding-left: 0; padding-right: 0; overflow: visible;
-  border-right: 0;
+  min-width: 0; padding-left: 0; padding-right: 0; overflow: hidden;
+  border-right: 0; pointer-events: none;
 }
 .app-shell.sidebar-collapsed .sidebar > :not(.sidebar-toggle) { visibility: hidden; }
 .app-shell.sidebar-collapsed .sidebar-toggle {
