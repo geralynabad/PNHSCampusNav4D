@@ -491,34 +491,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 }
 .map-controls button:hover { background: var(--forest-50); }
 .map-controls-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
-.map-view-switch {
-  position: absolute;
-  top: 62px;
-  right: 14px;
-  z-index: 5;
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-card);
-}
-.map-view-switch button {
-  min-height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--forest-700);
-  font-size: .78rem;
-  font-weight: 750;
-}
-.map-view-switch button.active {
-  background: var(--forest-700);
-  color: #fff;
-}
-.street-view-open {
+.google-maps-open {
   position: absolute;
   right: 14px;
   bottom: 18px;
@@ -533,7 +506,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   font-weight: 750;
   text-decoration: none;
 }
-.street-view-open:hover { background: var(--forest-50); }
+.google-maps-open:hover { background: var(--forest-50); }
 .campus-360-open {
   position: absolute;
   right: 14px;
@@ -615,7 +588,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 @media (max-width: 600px) {
   .campus-360-header { padding: 10px 12px; }
   .campus-360-open { right: 8px; bottom: 60px; padding: 9px 12px; }
-  .street-view-open { right: 8px; bottom: 14px; padding: 9px 12px; }
+  .google-maps-open { right: 8px; bottom: 14px; padding: 9px 12px; }
 }
 .map-compass {
   position: absolute;
@@ -644,10 +617,6 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .map-compass-south-point { fill: #aab1a8; }
 .map-compass-center { fill: var(--paper-raised); stroke: var(--forest-800); stroke-width: 2; }
 @media (max-width: 760px) {
-  .map-view-switch {
-    top: 54px;
-    right: 8px;
-  }
   .map-compass {
     top: 98px;
     right: 8px;

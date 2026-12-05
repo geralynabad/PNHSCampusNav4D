@@ -3,7 +3,6 @@ import { CAMPUS_CENTER, DEFAULT_VIEW, MAP_STYLE_URL } from "/js/campus-config.js
 import { configBounds, applyBoundary, boundaryLatLngs, setMaskVisible } from "/js/campus-boundary.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
-import { initMapViewControls } from "/js/map-view-controls.js";
 import { initCampus360 } from "/js/campus360.js";
 
 const token = localStorage.getItem("pnhs_token");
@@ -67,7 +66,6 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true },
 });
 attachCompassControl(map);
-initMapViewControls(map);
 const campus360 = initCampus360(map);
 
 window.addEventListener("resize", () => {
@@ -90,10 +88,11 @@ function goHome(duration) {
   else map.easeTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], ...DEFAULT_VIEW, duration });
 }
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
-const streetViewOpen = $("streetViewOpen");
-streetViewOpen.addEventListener("click", () => {
+const googleMapsOpen = $("googleMapsOpen");
+googleMapsOpen.addEventListener("click", () => {
   const center = map.getCenter();
-  streetViewOpen.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${center.lat},${center.lng}`;
+  const query = new URLSearchParams({ api: "1", query: `${center.lat},${center.lng}` });
+  googleMapsOpen.href = `https://www.google.com/maps/search/?${query}`;
 });
 
 function renderBoundaryStatus() {

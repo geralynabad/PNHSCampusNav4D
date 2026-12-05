@@ -59,10 +59,9 @@ Two flags worth knowing:
   also set a real `JWT_SECRET` (not the `dev-secret-change-me` default).
   This is a deliberate safety check, not a bug.
 
-No Google Maps API key is needed. The **Street View** button opens Google's
-official panorama URL in a new tab; Google imagery availability depends on
-their coverage. Campus 360 panoramas are served by the app and stored in
-MySQL/TiDB, with Pannellum loaded from a public CDN.
+No Google Maps API key is needed. The **Google Maps** button opens a Google
+Maps link in a new tab. Campus 360 panoramas are served by the app and stored
+in MySQL/TiDB, with Pannellum loaded from a public CDN.
 
 ## 4. Install and run
 
@@ -111,21 +110,18 @@ before sharing the deployment publicly.
 Guests can also click **"Continue as guest"** to browse the map without an
 account (view-only, no live tracking).
 
-## 6. Setting up the real campus (3D and satellite maps)
+## 6. Setting up the real campus (3D map)
 
-The map opens in **3D Map** mode. Use the **Satellite** button to show Esri
-World Imagery without an API key; both views share the same camera, room
-markers, route, live location, boundary and compass. Drag to rotate or use the
-angle controls. Satellite imagery requires an internet connection and Esri
-attribution is shown on the map. Buildings in 3D Map mode appear as
-untextured 3D blocks. All seeded campus data is a placeholder, so before your
-defense:
+The in-app map uses a tilted/rotatable 3D view with untextured 3D building
+blocks. The **Google Maps** button opens an external Google Maps page at the
+current location; it does not replace the in-app map. All seeded campus data
+is a placeholder, so before your defense:
 
 1. **Draw the campus boundary.** Sign in as `admin` → **Rooms** tab →
    *Campus boundary* → **Draw boundary**. Click around the edge of the school
    grounds (at least 3 corners), then **Finish & save**. From then on,
-   the same outline is shown for every user in both map views, and the map is
-   constrained to the campus. Use **Edit boundary** to drag existing corners
+   the same outline is shown for every user, and the map is constrained to
+   the campus. Use **Edit boundary** to drag existing corners
    or add corners and save the replacement, or **Remove boundary** to delete
    it. The GeoJSON is stored in the `school_boundary` table; the app migrates
    an existing boundary from `settings` at startup. The standalone
@@ -160,7 +156,7 @@ entered by hand; there is no way to download them.
 | **Users** | Create accounts with any role, change roles, delete accounts |
 | **History** | Pick a tracked user and draw their recent movement trail on the map |
 
-## 6c. Campus 360 and Street View
+## 6c. Campus 360 and Google Maps
 
 To publish an in-app panorama, sign in as admin and open **Rooms** → **Add
 Campus 360 panorama**. Enter a title and optional description, click **Pin
@@ -173,8 +169,8 @@ edit its details/location/image or delete it.
 Students and guests see a distinct 360 marker at every published location.
 Selecting a marker opens that panorama in the in-app viewer; the **Campus
 360** button opens the newest one. Drag or touch-drag to look around. The
-**Street View** button opens Google Maps in a separate tab at the current GPS
-location when available, otherwise at the map center.
+**Google Maps** button opens a Google Maps page in a separate tab at the
+current GPS location when available, otherwise at the map center.
 
 The public API is `GET /api/panoramas` (metadata only) and
 `GET /api/panoramas/:id/image`; create, update and delete operations require
@@ -197,7 +193,7 @@ with MySQL/XAMPP and TiDB Cloud. New databases get the table from
 4. As a guest/student, confirm the panorama list and image are visible, but
    POST/PUT/DELETE requests are rejected. Test an invalid aspect ratio and a
    file over 30 MB to verify upload validation.
-5. Click **Street View** and confirm it opens a new Google Maps tab; the app
+5. Click **Google Maps** and confirm it opens a new Google Maps tab; the app
    map should remain open.
 
 ### Render test
@@ -231,8 +227,8 @@ arrived**: the line, the destination flag and the card all disappear.
   straight, and the card says so.
 - A **Legend** on the map explains every symbol. It is open on large screens,
   closed on phones, and remembers the user's choice.
-- **Street View** opens Google Maps in a separate tab. Its imagery is not
-  live and updates on Google's schedule; the app cannot create Google imagery.
+- **Google Maps** opens Google Maps in a separate tab. Its imagery is not live
+  and updates on Google's schedule; the app cannot create Google imagery.
 
 ## 7. Design notes
 
@@ -314,10 +310,10 @@ role (view-only, not tracked).
 - The route guide is only as good as the walkways you trace and the phone's GPS (often off by several meters, and worse next to tall buildings or indoors). It does not know about stairs, closed gates, or which floor a room is on.
 - Walkways that nearly touch (within about 6 m) are treated as joined; if two paths should NOT connect, keep them farther apart.
 
-- Map tiles need an internet connection (the 3D map uses OpenFreeMap and the
-  satellite view uses Esri World Imagery); the app itself runs locally.
-- Esri satellite tiles and Google Street View imagery are not live video;
-  their capture dates and update schedules depend on their providers.
+- Map tiles need an internet connection; the in-app 3D map uses OpenFreeMap
+  and Google Maps opens externally.
+- Google Maps imagery is not live video; capture dates and update schedules
+  depend on the provider.
 - The campus map's 3D view is a tilted/rotatable camera over untextured
   building blocks. Google Street View photos and 360° imagery are separate
   and only available where Google has coverage.
