@@ -14,6 +14,26 @@ async function ensureUserColumns() {
   if (!names.has("approved_by")) await pool.query("ALTER TABLE users ADD COLUMN approved_by INT NULL");
 }
 
+async function ensureDestinationLocationColumn() {
+  const [columns] = await pool.query(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'destination_logs'"
+  );
+  if (!columns.some((column) => column.COLUMN_NAME === "campus_location_id")) {
+    await pool.query("ALTER TABLE destination_logs ADD COLUMN campus_location_id INT NULL");
+  }
+
+  const [constraints] = await pool.query(
+    `SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'destination_logs'
+       AND COLUMN_NAME = 'campus_location_id' AND REFERENCED_TABLE_NAME = 'campus_locations'`
+  );
+  if (!constraints.length) {
+    await pool.query(
+      "ALTER TABLE destination_logs ADD CONSTRAINT fk_destination_logs_campus_location FOREIGN KEY (campus_location_id) REFERENCES campus_locations(id) ON DELETE SET NULL"
+    );
+  }
+}
+
 
 async function ensureSchema() {
   const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
@@ -155,6 +175,7 @@ async function seedIfEmpty() {
 
 async function initDatabase() {
   await ensureSchema();
+  await ensureDestinationLocationColumn();
   await migrateLegacyBoundary();
   await ensureUserColumns();
   await seedIfEmpty();

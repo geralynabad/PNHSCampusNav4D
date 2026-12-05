@@ -120,13 +120,33 @@ router.put("/buildings/:id", requireAuth, requireRole("admin"), async (req, res)
 router.delete("/buildings/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const buildingId = parsePositiveId(req.params.id);
   if (!buildingId) return res.status(400).json({ error: "A valid building id is required." });
+  let connection;
   try {
-    const [result] = await pool.query("DELETE FROM buildings WHERE id = ?", [buildingId]);
-    if (!result.affectedRows) return res.status(404).json({ error: "Building not found" });
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    await connection.query(
+      "DELETE FROM campus_locations WHERE building_id = ? AND location_type = 'entrance'",
+      [buildingId]
+    );
+    const [result] = await connection.query("DELETE FROM buildings WHERE id = ?", [buildingId]);
+    if (!result.affectedRows) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Building not found" });
+    }
+    await connection.commit();
     res.json({ ok: true });
   } catch (err) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("Rollback building delete error:", rollbackError);
+      }
+    }
     console.error("Delete building error:", err);
     res.status(500).json({ error: "Server error deleting building" });
+  } finally {
+    if (connection) connection.release();
   }
 });
 

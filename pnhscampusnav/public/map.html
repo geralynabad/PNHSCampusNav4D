@@ -29,11 +29,28 @@
       </div>
 
       <div>
-        <p class="panel-title">Find a room</p>
+        <p class="panel-title">Search campus</p>
         <div class="search-box">
-          <input id="searchInput" placeholder="Search room number or name…" autocomplete="off" maxlength="100" />
+          <input id="searchInput" placeholder="Search rooms and locations…" autocomplete="off" maxlength="100" />
           <ul id="searchResults" class="result-list"></ul>
         </div>
+      </div>
+
+      <div class="route-planner">
+        <p class="panel-title">Plan a route</p>
+        <div class="field">
+          <label for="routeStart">Start</label>
+          <select id="routeStart">
+            <option value="current">My current location</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="routeDestination">Destination</label>
+          <select id="routeDestination">
+            <option value="">Choose a destination</option>
+          </select>
+        </div>
+        <button id="planRouteBtn" class="btn-primary" type="button"><span class="btn-label">Find walkable route</span></button>
       </div>
 
       <div id="navPanel" class="hidden-form">
@@ -96,11 +113,11 @@
         <button id="legendToggle" class="legend-toggle" aria-expanded="true">Legend <span>&#9662;</span></button>
         <ul class="legend-list">
           <li><span class="lg-cell"><span class="lg lg-room"></span></span>Room (tap it for details)</li>
+          <li><span class="lg-cell"><span class="lg lg-location"></span></span>Campus location / entrance</li>
           <li><span class="lg-cell"><span class="lg lg-block"></span></span>Building (3D block)</li>
           <li><span class="lg-cell"><span class="lg lg-self"></span></span>Your location</li>
           <li><span class="lg-cell"><span class="lg lg-dest"></span></span>Your destination</li>
           <li><span class="lg-cell"><span class="lg lg-route"></span></span>Route guide: follow this line</li>
-          <li><span class="lg-cell"><span class="lg lg-direct"></span></span>Straight guide: no walkway mapped here</li>
           <li><span class="lg-cell"><span class="lg lg-boundary"></span></span>School grounds</li>
         </ul>
       </div>

@@ -24,6 +24,14 @@ function isValidUsername(value) {
   return typeof value === "string" && USERNAME_PATTERN.test(value);
 }
 
+function isValidLrn(value) {
+  return typeof value === "string" && /^\d{12}$/.test(value);
+}
+
+function isValidStaffId(value) {
+  return typeof value === "string" && /^[A-Za-z0-9-]{4,20}$/.test(value);
+}
+
 function isValidPassword(value, minLength = 8) {
   return typeof value === "string" &&
     value.length >= minLength &&
@@ -60,6 +68,8 @@ module.exports = {
   isValidOptionalText,
   isValidDescription,
   isValidUsername,
+  isValidLrn,
+  isValidStaffId,
   isValidPassword,
   isValidCoordinate,
   parsePositiveId,

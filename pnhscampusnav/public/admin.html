@@ -68,6 +68,7 @@
             <div class="field"><label for="roomLat">Latitude</label><input id="roomLat" type="number" min="-90" max="90" step="any" required /></div>
             <div class="field"><label for="roomLng">Longitude</label><input id="roomLng" type="number" min="-180" max="180" step="any" required /></div>
           </div>
+          <p class="hint">For indoor routing, place room points on a mapped hallway or door path.</p>
           <button id="saveRoom" class="btn-primary" type="button"><span class="btn-label">Save room</span></button>
           <button id="cancelEdit" class="btn-ghost hidden-form" type="button" style="margin-top:8px;">Cancel edit</button>
         </div>
@@ -98,6 +99,58 @@
         </div>
 
         <div class="admin-section">
+          <p class="panel-title">Route network setup</p>
+          <p class="hint">Pin the real Main Gate. Draw connected paths along walkways, doors, halls, stairs, and outside approaches.</p>
+          <div class="field-row admin-actions">
+            <button id="setMainGate" class="btn-small" type="button">Pin Main Gate</button>
+            <button id="clearMainGate" class="btn-small btn-danger" type="button" disabled>Remove Main Gate</button>
+          </div>
+          <p id="mainGateStatus" class="hint">Main Gate is not set.</p>
+        </div>
+
+        <div class="admin-section">
+          <p class="panel-title" id="locationFormTitle">Add a campus location</p>
+          <div class="field-row">
+            <div class="field"><label for="locationName">Name</label><input id="locationName" maxlength="150" required /></div>
+            <div class="field">
+              <label for="locationType">Type</label>
+              <select id="locationType">
+                <option value="landmark">Standalone location</option>
+                <option value="entrance">Building entrance</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="locationBuilding">Building (optional)</label>
+              <select id="locationBuilding"><option value="">None</option></select>
+            </div>
+            <div class="field">
+              <label for="locationClassroom">Classroom (optional)</label>
+              <select id="locationClassroom"><option value="">None</option></select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="locationLat">Latitude</label><input id="locationLat" type="number" min="-90" max="90" step="any" required /></div>
+            <div class="field"><label for="locationLng">Longitude</label><input id="locationLng" type="number" min="-180" max="180" step="any" required /></div>
+          </div>
+          <div class="field-row admin-actions">
+            <button id="pickLocation" class="btn-small" type="button">Choose on map</button>
+            <button id="saveLocation" class="btn-small" type="button">Save location</button>
+          </div>
+          <button id="cancelLocationEdit" class="btn-ghost hidden-form" type="button">Cancel edit</button>
+          <p id="locationMsg" class="form-msg"></p>
+          <div class="field">
+            <label for="locationList">Campus locations</label>
+            <select id="locationList"></select>
+          </div>
+          <div class="field-row admin-actions">
+            <button id="locationEdit" class="btn-small" type="button" disabled>Edit location</button>
+            <button id="locationDelete" class="btn-small btn-danger" type="button" disabled>Remove location</button>
+          </div>
+        </div>
+
+        <div class="admin-section">
           <p class="panel-title">All rooms (<span id="roomCount">0</span>)</p>
           <div class="field">
             <label for="roomList">Room</label>
@@ -123,7 +176,18 @@
             <label for="newRole">Role</label>
             <select id="newRole"><option value="student">Student</option><option value="staff">Teacher / Staff</option><option value="admin">Admin</option></select>
           </div>
+          <div id="newIdField" class="field">
+            <label id="newIdLabel" for="newIdNumber">LRN (12 digits)</label>
+            <input id="newIdNumber" type="text" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" autocomplete="off" aria-describedby="newIdHint" placeholder="12-digit learner reference number" required />
+            <small id="newIdHint" class="field-hint">Enter the student's 12-digit LRN.</small>
+          </div>
           <button id="createUser" class="btn-primary" type="button"><span class="btn-label">Create account</span></button>
+        </div>
+        <div>
+          <p class="panel-title">For approval (<span id="pendingUserCount">0</span>)</p>
+          <ul id="pendingUserList" class="manage-list">
+            <li class="empty-note">No accounts waiting for approval.</li>
+          </ul>
         </div>
         <div>
           <p class="panel-title">All users (<span id="userCount">0</span>)</p>

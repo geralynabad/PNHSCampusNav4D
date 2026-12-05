@@ -3,7 +3,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const pool = require("../db/pool");
 const { JWT_SECRET, requireAuth } = require("../middleware/auth");
-const { isValidName, isValidUsername, isValidPassword } = require("../validation");
+const { isValidName, isValidUsername, isValidLrn, isValidStaffId, isValidPassword } = require("../validation");
 
 const router = express.Router();
 
@@ -38,8 +38,6 @@ router.post("/login", async (req, res) => {
 });
 
 // ---- School-record validation (LRN for students, Staff ID for staff) ----
-const LRN_RE = /^\d{12}$/;                  // Learner Reference Number: 12 digits
-const STAFF_ID_RE = /^[A-Za-z0-9-]{4,20}$/; // adjust if your school's staff IDs look different
 const norm = (s) =>
   String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
@@ -68,10 +66,10 @@ router.post("/register", async (req, res) => {
     const id = typeof id_number === "string" ? id_number.trim().toUpperCase() : "";
 
     if (!id) return res.status(400).json({ error: `${idLabel} is required` });
-    if (idType === "lrn" && !LRN_RE.test(id)) {
+    if (idType === "lrn" && !isValidLrn(id)) {
       return res.status(400).json({ error: "LRN must be exactly 12 digits" });
     }
-    if (idType === "staff" && !STAFF_ID_RE.test(id)) {
+    if (idType === "staff" && !isValidStaffId(id)) {
       return res.status(400).json({ error: "Staff ID must be 4-20 letters, numbers, or dashes" });
     }
 

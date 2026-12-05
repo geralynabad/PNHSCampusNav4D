@@ -1,7 +1,7 @@
 import * as maplibregl from "/vendor/maplibre/maplibre-gl.mjs";
 import { CAMPUS_CENTER, DEFAULT_VIEW, MAP_STYLE_URL } from "/js/campus-config.js";
-import { configBounds, applyBoundary } from "/js/campus-boundary.js";
-import { planRoute, distanceM, walkMinutes } from "/js/routing.js";
+import { configBounds, boundsOf, boundaryLatLngs, applyBoundary } from "/js/campus-boundary.js";
+import { planRoute, walkMinutes } from "/js/routing.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
 
@@ -79,10 +79,16 @@ function setSidebarCollapsed(collapsed) {
     : (collapsed ? "&#x203A;" : "&#x2039;");
   localStorage.setItem("pnhs_map_sidebar", collapsed ? "collapsed" : "expanded");
   window.requestAnimationFrame(() => map.resize());
-  window.setTimeout(() => map.resize(), 260);
 }
 
 setSidebarCollapsed(savedSidebarState === "collapsed" && window.innerWidth > 760);
+
+shell.addEventListener("transitionend", (event) => {
+  if (event.target === shell &&
+      ["grid-template-columns", "grid-template-rows"].includes(event.propertyName)) {
+    map.resize();
+  }
+});
 
 sidebarToggle.addEventListener("click", () => {
   setSidebarCollapsed(!shell.classList.contains("sidebar-collapsed"));
@@ -108,12 +114,21 @@ function goHome(duration) {
   if (homeBounds) map.fitBounds(homeBounds, { padding: 60, pitch: DEFAULT_VIEW.pitch, bearing: DEFAULT_VIEW.bearing, duration });
   else map.easeTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], ...DEFAULT_VIEW, duration });
 }
+
+function setCampusRouteBounds(route) {
+  const boundaryPoints = boundaryLatLngs(currentBoundary) || [];
+  if (route && route.passesMainGate) {
+    const routePoints = route.coords.map(([lng, lat]) => [lat, lng]);
+    map.setMaxBounds(boundsOf([...boundaryPoints, ...routePoints], 100));
+    return;
+  }
+  map.setMaxBounds(boundaryPoints.length >= 3 ? boundsOf(boundaryPoints, 100) : configBounds());
+}
+
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
 
-async function loadBoundary() {
-  const res = await fetch("/api/campus/boundary");
-  const { boundary } = await res.json();
-  currentBoundary = boundary;
+function loadBoundary(data) {
+  currentBoundary = data.boundary;
   homeBounds = applyBoundary(map, currentBoundary);
   if (homeBounds) goHome(0);
 }
@@ -135,15 +150,14 @@ function footprintToGeoJSON(buildings) {
   };
 }
 
-async function loadBuildingShapes() {
-  const res = await fetch("/api/classrooms/buildings");
-  const { buildings } = await res.json();
-  const data = footprintToGeoJSON(buildings);
+function loadBuildingShapes(data) {
+  allBuildings = data.buildings;
+  const geojson = footprintToGeoJSON(allBuildings);
   const src = map.getSource("campus-buildings");
   if (src) {
-    src.setData(data);
+    src.setData(geojson);
   } else {
-    map.addSource("campus-buildings", { type: "geojson", data });
+    map.addSource("campus-buildings", { type: "geojson", data: geojson });
     map.addLayer({
       id: "campus-buildings-3d",
       type: "fill-extrusion",
@@ -160,7 +174,15 @@ async function loadBuildingShapes() {
 
 // ---------- Room markers ----------
 const roomMarkers = new Map();
+const locationMarkers = new Map();
+const routePlaces = new Map();
+let allRooms = [];
+let allLocations = [];
+let allBuildings = [];
+let mainGate = null;
+let mainGateMarker = null;
 let selfMarker = null;
+let startRouteMarker = null;
 
 function makeEl(className, inner) {
   const el = document.createElement("div");
@@ -169,22 +191,96 @@ function makeEl(className, inner) {
   return el;
 }
 
-async function loadRooms() {
-  const res = await fetch("/api/classrooms");
-  const data = await res.json();
-  data.classrooms.forEach((c) => {
-    const el = makeEl("mk mk-room");
-    const popup = new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
-      `<div class="popup-room">${escapeHtml(c.name || c.room_number)}</div>
-       <div class="popup-building">${escapeHtml(c.building_name)} &middot; Room ${escapeHtml(c.room_number)}${c.floor ? " &middot; " + escapeHtml(c.floor) : ""}</div>
-       <button type="button" class="popup-nav js-navigate" data-id="${c.id}">Navigate here</button>`
-    );
-    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
-      .setLngLat([c.lng, c.lat])
-      .setPopup(popup)
-      .addTo(map);
+function loadRooms(data) {
+  allRooms = data.classrooms;
+  roomMarkers.forEach(({ marker }) => marker.remove());
+  roomMarkers.clear();
+  allRooms.forEach((c) => {
+    const key = `room:${c.id}`;
+    const place = { ...c, kind: "classroom", key, label: c.name || `Room ${c.room_number}` };
+    routePlaces.set(key, place);
+    const marker = createPlaceMarker(place, "mk mk-room");
     roomMarkers.set(c.id, { marker, data: c });
   });
+  updateRoutePlaceOptions();
+}
+
+function placeDescription(place) {
+  if (place.kind === "gate") return "Main Gate";
+  if (place.kind === "classroom") {
+    return `${place.building_name || "Building"} · Room ${place.room_number}${place.floor ? " · " + place.floor : ""}`;
+  }
+  return place.location_type === "entrance"
+    ? `${place.building_name || "Building"} · Building entrance`
+    : place.building_name || "Campus location";
+}
+
+function createPlaceMarker(place, markerClass) {
+  const marker = new maplibregl.Marker({ element: makeEl(markerClass), anchor: "center" })
+    .setLngLat([place.lng, place.lat])
+    .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setHTML(
+      `<div class="popup-room">${escapeHtml(place.label)}</div>
+       <div class="popup-building">${escapeHtml(placeDescription(place))}</div>
+       <div class="popup-actions">
+         <button type="button" class="popup-nav js-set-route-start" data-key="${escapeHtml(place.key)}">Set as start</button>
+         <button type="button" class="popup-nav js-set-route-destination" data-key="${escapeHtml(place.key)}">Navigate here</button>
+       </div>`
+    ))
+    .addTo(map);
+  return marker;
+}
+
+function loadLocations(data) {
+  allLocations = data.locations;
+  locationMarkers.forEach(({ marker }) => marker.remove());
+  locationMarkers.clear();
+  allLocations.forEach((location) => {
+    const key = `location:${location.id}`;
+    const place = {
+      ...location,
+      kind: "location",
+      key,
+      building_id: location.route_building_id || location.building_id,
+      label: location.name,
+    };
+    routePlaces.set(key, place);
+    const marker = createPlaceMarker(place, location.location_type === "entrance" ? "mk mk-entrance" : "mk mk-location");
+    locationMarkers.set(location.id, { marker, data: place });
+  });
+  updateRoutePlaceOptions();
+}
+
+function updateRoutePlaceOptions() {
+  const startSelect = document.getElementById("routeStart");
+  const destinationSelect = document.getElementById("routeDestination");
+  const startValue = startSelect.value;
+  const destinationValue = destinationSelect.value;
+  const options = Array.from(routePlaces.values()).map((place) =>
+    `<option value="${escapeHtml(place.key)}">${escapeHtml(place.label)} · ${escapeHtml(placeDescription(place))}</option>`
+  ).join("");
+  startSelect.innerHTML = '<option value="current">My current location</option>' + options;
+  destinationSelect.innerHTML = '<option value="">Choose a destination</option>' + options;
+  if (routePlaces.has(startValue)) startSelect.value = startValue;
+  if (routePlaces.has(destinationValue)) destinationSelect.value = destinationValue;
+}
+
+function loadMainGate(data) {
+  mainGate = data.mainGate;
+  if (mainGateMarker) { mainGateMarker.remove(); mainGateMarker = null; }
+  routePlaces.delete("gate:main");
+  if (mainGate) {
+    const gatePlace = {
+      ...mainGate,
+      id: "main",
+      kind: "gate",
+      key: "gate:main",
+      label: "Main Gate",
+      building_name: "Main Gate",
+    };
+    routePlaces.set(gatePlace.key, gatePlace);
+    mainGateMarker = createPlaceMarker(gatePlace, "mk mk-main-gate");
+  }
+  updateRoutePlaceOptions();
 }
 
 // ---------- Room search ----------
@@ -208,28 +304,45 @@ searchInput.addEventListener("input", () => {
   searchResults.innerHTML = "";
   if (!q) return;
 
-  const matches = Array.from(roomMarkers.values())
-    .filter(({ data }) =>
-      data.room_number.toLowerCase().includes(q) ||
-      (data.name || "").toLowerCase().includes(q) ||
-      data.building_name.toLowerCase().includes(q) ||
-      (data.floor || "").toLowerCase().includes(q) ||
-      formatFloor(data.floor).toLowerCase().includes(q)
+  const matches = Array.from(routePlaces.values())
+    .filter((place) =>
+      place.label.toLowerCase().includes(q) ||
+      String(place.room_number || "").toLowerCase().includes(q) ||
+      String(place.building_name || "").toLowerCase().includes(q) ||
+      String(place.floor || "").toLowerCase().includes(q) ||
+      formatFloor(place.floor).toLowerCase().includes(q)
     )
     .slice(0, 8);
 
-  matches.forEach(({ data, marker }, i) => {
+  matches.forEach((place, i) => {
     const li = document.createElement("li");
     li.style.animationDelay = (i * 22) + "ms";
-    const floorBadge = data.floor
-      ? `<span class="room-floor">${escapeHtml(formatFloor(data.floor))}</span>`
-      : "";
-    li.innerHTML = `${escapeHtml(data.name || data.room_number)} ${floorBadge}<div class="room-building">${escapeHtml(data.building_name)} &middot; Room ${escapeHtml(data.room_number)}</div>`;
-    li.addEventListener("click", () => {
-      map.flyTo({ center: marker.getLngLat(), zoom: 19.3, pitch: 60, duration: 700 });
-      marker.togglePopup();
-      searchResults.innerHTML = "";
-      searchInput.value = "";
+    const marker = place.kind === "classroom"
+      ? roomMarkers.get(place.id)?.marker
+      : place.kind === "gate"
+        ? mainGateMarker
+        : locationMarkers.get(place.id)?.marker;
+    li.innerHTML = `${escapeHtml(place.label)}<div class="room-building">${escapeHtml(placeDescription(place))}</div>
+      <div class="search-result-actions">
+        <button type="button" class="link-btn js-search-set-start" data-key="${escapeHtml(place.key)}">Set as start</button>
+        <button type="button" class="link-btn js-search-set-destination" data-key="${escapeHtml(place.key)}">Set as destination</button>
+      </div>`;
+    li.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      if (marker) {
+        map.flyTo({ center: marker.getLngLat(), zoom: 19.3, pitch: 60, duration: 700 });
+        marker.togglePopup();
+      }
+    });
+    li.querySelector(".js-search-set-start").addEventListener("click", (event) => {
+      event.stopPropagation();
+      document.getElementById("routeStart").value = place.key;
+      toast(`Start set to ${place.label}`);
+    });
+    li.querySelector(".js-search-set-destination").addEventListener("click", (event) => {
+      event.stopPropagation();
+      document.getElementById("routeDestination").value = place.key;
+      toast(`Destination set to ${place.label}`);
     });
     searchResults.appendChild(li);
   });
@@ -245,10 +358,12 @@ const arrivedBtn = document.getElementById("arrivedBtn");
 const toastEl = document.getElementById("toast");
 
 let walkways = [];
-let navTarget = null; // { id, name, lat, lng }
+let navStart = null;
+let navTarget = null;
 let destMarker = null;
 let lastPos = null;   // { lat, lng, accuracy }
 let needFit = false;
+let routeAvailable = false;
 
 function toast(message) {
   toastEl.textContent = message;
@@ -261,12 +376,8 @@ function fmtDist(m) {
   return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
 }
 
-async function loadWalkways() {
-  try {
-    const res = await fetch("/api/campus/walkways");
-    const data = await res.json();
-    walkways = data.walkways || [];
-  } catch (e) { walkways = []; }
+function loadWalkways(data) {
+  walkways = data.walkways || [];
 }
 
 function initRouteLayers() {
@@ -276,11 +387,7 @@ function initRouteLayers() {
   map.addLayer({ id: "route-casing", type: "line", source: "route", layout: round,
     paint: { "line-color": "#ffffff", "line-width": 10, "line-opacity": 0.95 } });
   map.addLayer({ id: "route-line", type: "line", source: "route", layout: round,
-    filter: ["==", ["get", "mode"], "walkway"],
     paint: { "line-color": "#2563c9", "line-width": 6 } });
-  map.addLayer({ id: "route-line-direct", type: "line", source: "route", layout: { "line-join": "round" },
-    filter: ["==", ["get", "mode"], "direct"],
-    paint: { "line-color": "#2563c9", "line-width": 5, "line-dasharray": [1.6, 1.2] } });
 }
 
 function setRouteData(route) {
@@ -298,44 +405,62 @@ function updateNavUI() {
   const active = !!navTarget;
   navPanel.classList.toggle("hidden-form", !active);
   if (!active) return;
-  const tracking = watchId !== null;
-  startNavBtn.classList.toggle("hidden-form", tracking);
-  arrivedBtn.classList.toggle("hidden-form", !tracking);
+  startNavBtn.classList.toggle("hidden-form", !!navStart || watchId !== null);
+  arrivedBtn.classList.toggle("hidden-form", !routeAvailable);
 }
 
 function updateRoute() {
   if (!navTarget) return;
   updateNavUI();
-  if (watchId === null) {
+  if (!navStart && watchId === null) {
     navInfo.textContent = "Turn on your location to see the route.";
     navNote.textContent = isGuest
       ? "Your location is only used on this device. Nothing is sent to the school."
       : "Your live position is visible to the school while sharing. This destination is saved in your Trail History.";
     setRouteData(null);
+    routeAvailable = false;
+    updateNavUI();
     return;
   }
-  if (!lastPos) {
+  if (!navStart && !lastPos) {
     navInfo.textContent = "Finding your location…";
     navNote.textContent = "";
     setRouteData(null);
+    routeAvailable = false;
+    updateNavUI();
     return;
   }
 
-  const route = planRoute(walkways, lastPos, navTarget);
+  const from = navStart || lastPos;
+  const route = planRoute({
+    walkways,
+    from,
+    to: navTarget,
+    boundary: currentBoundary,
+    mainGate,
+    buildings: allBuildings,
+    locations: allLocations,
+  });
+  setCampusRouteBounds(route);
   setRouteData(route);
+  routeAvailable = !!route;
+  updateNavUI();
 
-  const straight = distanceM(lastPos, navTarget);
-  const near = straight <= 20;
+  if (!route) {
+    navInfo.textContent = "No walkable route found.";
+    navNote.textContent = "The mapped paths, Main Gate, or building entrance may be missing or disconnected.";
+    arrivedBtn.classList.remove("near");
+    needFit = false;
+    return;
+  }
+
+  const near = route.distanceM <= 20;
   arrivedBtn.classList.toggle("near", near);
   navInfo.textContent = near ? "You're almost there" : `${fmtDist(route.distanceM)} · about ${walkMinutes(route.distanceM)} min walk`;
 
-  let note = near ? "Tap “I've arrived” when you get there." : "Follow the blue line.";
-  if (route.mode === "direct" && straight > 15) {
-    note = walkways.length
-      ? "No mapped walkway connects your spot to this room, so this is a straight line. Follow the dashed line."
-      : "The walkways haven't been mapped yet, so this is a straight line. Follow the dashed line.";
-  }
-  if (lastPos.accuracy && lastPos.accuracy > 40) note += ` GPS is rough right now (about ${Math.round(lastPos.accuracy)} m).`;
+  let note = near ? "Tap “I've arrived” when you get there." : "Follow the blue line along mapped walkable paths.";
+  if (lastPos && !navStart && lastPos.accuracy > 40) note += ` GPS is rough right now (about ${Math.round(lastPos.accuracy)} m).`;
+  if (route.passesMainGate) note += " This route passes through the Main Gate.";
   if (!isGuest) note += " This destination is saved in your Trail History.";
   navNote.textContent = note;
 
@@ -354,31 +479,48 @@ function fitPadding() {
   return { top: 90, bottom: open ? lg.getBoundingClientRect().height + 60 : 90, left: 70, right: 70 };
 }
 
-function startNavigation(id) {
-  const entry = roomMarkers.get(id);
-  if (!entry) return;
-  const c = entry.data;
-  if (!isGuest) saveDestinationHistory(c.id);
+function startNavigation() {
+  const startValue = document.getElementById("routeStart").value;
+  const destinationValue = document.getElementById("routeDestination").value;
+  const destination = routePlaces.get(destinationValue);
+  if (!destination) {
+    toast("Choose a destination first.");
+    return;
+  }
+  const selectedStart = startValue === "current" ? null : routePlaces.get(startValue);
+  if (startValue !== "current" && !selectedStart) {
+    toast("Choose a valid start location.");
+    return;
+  }
+  navStart = selectedStart;
+  navTarget = destination;
+  if (!isGuest && destination.kind !== "gate") saveDestinationHistory(destination);
   if (destMarker) { destMarker.remove(); destMarker = null; }
-  navTarget = { id, name: c.name || `Room ${c.room_number}`, lat: c.lat, lng: c.lng };
+  if (startRouteMarker) { startRouteMarker.remove(); startRouteMarker = null; }
   destMarker = new maplibregl.Marker({ element: makeEl("mk-dest-wrap", '<span class="mk-dest"></span>'), anchor: "center" })
-    .setLngLat([c.lng, c.lat]).addTo(map);
-  entry.marker.getPopup().remove();
-  navDest.textContent = "To: " + navTarget.name;
+    .setLngLat([destination.lng, destination.lat]).addTo(map);
+  if (selectedStart) {
+    startRouteMarker = new maplibregl.Marker({ element: makeEl("mk-route-start"), anchor: "center" })
+      .setLngLat([selectedStart.lng, selectedStart.lat]).addTo(map);
+  }
+  navDest.textContent = `From: ${selectedStart ? selectedStart.label : "My current location"} → To: ${destination.label}`;
   needFit = true;
   updateNavUI();
   updateRoute();
 }
 
-async function saveDestinationHistory(classroomId) {
+async function saveDestinationHistory(destination) {
   try {
+    const body = destination.kind === "classroom"
+      ? { classroom_id: destination.id }
+      : { campus_location_id: destination.id };
     const response = await fetch("/api/locations/destinations", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + token,
       },
-      body: JSON.stringify({ classroom_id: classroomId }),
+      body: JSON.stringify(body),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "Destination history could not be saved.");
@@ -390,20 +532,33 @@ async function saveDestinationHistory(classroomId) {
 
 function endNavigation(arrived) {
   if (!navTarget) return;
-  const name = navTarget.name;
+  const name = navTarget.label;
+  navStart = null;
   navTarget = null;
+  routeAvailable = false;
   needFit = false;
   if (destMarker) { destMarker.remove(); destMarker = null; }
+  if (startRouteMarker) { startRouteMarker.remove(); startRouteMarker = null; }
   setRouteData(null);
   arrivedBtn.classList.remove("near");
   navPanel.classList.add("hidden-form");
   if (arrived) toast(`You've arrived at ${name}`);
+  setCampusRouteBounds(null);
 }
 
 document.addEventListener("click", (e) => {
-  const btn = e.target.closest(".js-navigate");
-  if (btn) startNavigation(Number(btn.dataset.id));
+  const startButton = e.target.closest(".js-set-route-start");
+  if (startButton) {
+    document.getElementById("routeStart").value = startButton.dataset.key;
+    toast(`Start set to ${routePlaces.get(startButton.dataset.key)?.label || "selected location"}`);
+  }
+  const destinationButton = e.target.closest(".js-set-route-destination");
+  if (destinationButton) {
+    document.getElementById("routeDestination").value = destinationButton.dataset.key;
+    startNavigation();
+  }
 });
+document.getElementById("planRouteBtn").addEventListener("click", startNavigation);
 arrivedBtn.addEventListener("click", () => endNavigation(true));
 document.getElementById("cancelNavBtn").addEventListener("click", () => endNavigation(false));
 startNavBtn.addEventListener("click", () => { if (watchId === null) startTracking(); });
@@ -530,10 +685,39 @@ toggleBtn.addEventListener("click", () => {
 initLegend();
 setTrackingUI(false);
 
+async function fetchMapResource(url, errorMessage) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(errorMessage);
+  return response.json();
+}
+
+const mapDataPromise = Promise.all([
+  fetchMapResource("/api/classrooms/buildings", "Unable to load building shapes."),
+  fetchMapResource("/api/campus/boundary", "Unable to load campus boundary."),
+  fetchMapResource("/api/campus/walkways", "Unable to load campus paths."),
+  fetchMapResource("/api/classrooms", "Unable to load classrooms."),
+  fetchMapResource("/api/locations/places", "Unable to load campus locations."),
+  fetchMapResource("/api/campus/main-gate", "Unable to load Main Gate location."),
+]).then(
+  ([buildings, boundary, walkwaysData, classrooms, locations, mainGateData]) => ({
+    data: { buildings, boundary, walkwaysData, classrooms, locations, mainGateData },
+  }),
+  (error) => ({ error })
+);
+
 map.on("load", async () => {
-  await loadBuildingShapes();
-  await loadBoundary();
-  await loadWalkways();
-  initRouteLayers();
-  loadRooms();
+  try {
+    const result = await mapDataPromise;
+    if ("error" in result) throw result.error;
+    loadBuildingShapes(result.data.buildings);
+    loadBoundary(result.data.boundary);
+    loadWalkways(result.data.walkwaysData);
+    initRouteLayers();
+    loadRooms(result.data.classrooms);
+    loadLocations(result.data.locations);
+    loadMainGate(result.data.mainGateData);
+  } catch (error) {
+    console.error("Campus map data could not be loaded:", error);
+    toast("Some campus map data could not be loaded. Please reload the map.");
+  }
 });

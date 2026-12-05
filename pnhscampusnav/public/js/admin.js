@@ -1,6 +1,6 @@
 import * as maplibregl from "/vendor/maplibre/maplibre-gl.mjs";
 import { CAMPUS_CENTER, DEFAULT_VIEW, MAP_STYLE_URL } from "/js/campus-config.js";
-import { configBounds, applyBoundary, boundaryLatLngs, setMaskVisible } from "/js/campus-boundary.js";
+import { configBounds, boundsOf, applyBoundary, boundaryLatLngs, setMaskVisible } from "/js/campus-boundary.js";
 import { initLegend } from "/js/legend.js";
 import { attachCompassControl } from "/js/compass-control.js";
 
@@ -143,6 +143,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     if (btn.dataset.tab === activeTab) return;
     if (isDrawing()) cancelDrawing();
+    mapPickMode = null;
     activeTab = btn.dataset.tab;
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     ["live", "classrooms", "users", "history"].forEach((t) => {
@@ -215,6 +216,10 @@ async function loadBuildingShapes() {
 // ---------- Room markers + search ----------
 const roomMarkers = new Map();
 let allRooms = [];
+const locationMarkers = new Map();
+let allLocations = [];
+let mainGate = null;
+let mainGateMarker = null;
 
 function formatFloor(floor) {
   const value = String(floor || "").trim();
@@ -243,6 +248,54 @@ async function refreshRooms() {
     roomMarkers.set(c.id, { marker, data: c });
   });
   renderRoomList();
+  renderLocationAssociationOptions();
+}
+
+async function refreshLocations() {
+  const data = await api("/api/locations/places");
+  allLocations = data.locations;
+  locationMarkers.forEach(({ marker }) => marker.remove());
+  locationMarkers.clear();
+  allLocations.forEach((location) => {
+    const marker = new maplibregl.Marker({
+      element: makeEl(location.location_type === "entrance" ? "mk mk-entrance" : "mk mk-location"),
+      anchor: "center",
+    })
+      .setLngLat([location.lng, location.lat])
+      .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setText(
+        location.location_type === "entrance" ? `${location.name} · Building entrance` : location.name
+      ))
+      .addTo(map);
+    locationMarkers.set(location.id, { marker, data: location });
+  });
+  renderLocationList();
+}
+
+function renderMainGate() {
+  if (mainGateMarker) {
+    mainGateMarker.remove();
+    mainGateMarker = null;
+  }
+  $("mainGateStatus").textContent = mainGate
+    ? `Main Gate set at ${mainGate.lat.toFixed(6)}, ${mainGate.lng.toFixed(6)}.`
+    : "Main Gate is not set.";
+  $("setMainGate").textContent = mainGate ? "Move Main Gate" : "Pin Main Gate";
+  $("clearMainGate").disabled = !mainGate;
+  if (mainGate) {
+    mainGateMarker = new maplibregl.Marker({
+      element: makeEl("mk mk-main-gate"),
+      anchor: "center",
+    })
+      .setLngLat([mainGate.lng, mainGate.lat])
+      .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setText("Main Gate"))
+      .addTo(map);
+  }
+}
+
+async function loadMainGate() {
+  const data = await api("/api/campus/main-gate");
+  mainGate = data.mainGate;
+  renderMainGate();
 }
 
 $("searchInput").addEventListener("input", () => {
@@ -333,6 +386,9 @@ socket.on("auth-error", (msg) => { alert(msg); window.location.href = "/index.ht
 // ---------- ROOMS: manage ----------
 let editingId = null;
 let pickMarker = null;
+let locationEditingId = null;
+let locationPickMarker = null;
+let mapPickMode = null;
 let drawMode = null; // null | { kind: "building", id } | { kind: "boundary" } | { kind: "walkway" }
 const isDrawing = () => drawMode !== null;
 let drawPoints = []; // [{lat,lng}, ...] while drawing
@@ -341,6 +397,21 @@ let drawVertexMarkers = [];
 map.on("click", (e) => {
   if (isDrawing()) {
     addDrawPoint(e.lngLat.lat, e.lngLat.lng);
+    return;
+  }
+  if (mapPickMode === "main-gate") {
+    mapPickMode = null;
+    saveMainGate(e.lngLat.lat, e.lngLat.lng);
+    return;
+  }
+  if (mapPickMode === "location") {
+    mapPickMode = null;
+    $("locationLat").value = e.lngLat.lat.toFixed(6);
+    $("locationLng").value = e.lngLat.lng.toFixed(6);
+    if (locationPickMarker) locationPickMarker.setLngLat(e.lngLat);
+    else locationPickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" })
+      .setLngLat(e.lngLat).addTo(map);
+    flash($("locationMsg"), "Location point selected on the map.", true);
     return;
   }
   if (activeTab !== "classrooms") return;
@@ -367,6 +438,150 @@ function resetRoomForm() {
   if (pickMarker) { pickMarker.remove(); pickMarker = null; }
 }
 $("cancelEdit").addEventListener("click", resetRoomForm);
+
+function renderLocationAssociationOptions() {
+  const buildingSelect = $("locationBuilding");
+  const classroomSelect = $("locationClassroom");
+  const buildingValue = buildingSelect.value;
+  const classroomValue = classroomSelect.value;
+  buildingSelect.innerHTML = '<option value="">None</option>' + allBuildings.map((building) =>
+    `<option value="${building.id}">${escapeHtml(building.name)}</option>`
+  ).join("");
+  classroomSelect.innerHTML = '<option value="">None</option>' + allRooms.map((room) =>
+    `<option value="${room.id}">${escapeHtml(room.name || `Room ${room.room_number}`)}${room.building_name ? ` · ${escapeHtml(room.building_name)}` : ""}</option>`
+  ).join("");
+  if (buildingValue) buildingSelect.value = buildingValue;
+  if (classroomValue) classroomSelect.value = classroomValue;
+}
+
+function renderLocationList() {
+  const select = $("locationList");
+  const current = select.value;
+  select.innerHTML = allLocations.length ? allLocations.map((location) => {
+    const typeLabel = location.location_type === "entrance" ? "Entrance" : "Standalone";
+    return `<option value="${location.id}">${escapeHtml(location.name)} · ${typeLabel}</option>`;
+  }).join("") : '<option value="" selected disabled>No campus locations available</option>';
+  if (current) select.value = current;
+  if (!select.value && allLocations.length) select.value = allLocations[0].id;
+  const hasLocations = allLocations.length > 0;
+  $("locationEdit").disabled = !hasLocations;
+  $("locationDelete").disabled = !hasLocations;
+}
+
+function selectedLocation() {
+  const id = Number($("locationList").value);
+  return allLocations.find((location) => location.id === id) || null;
+}
+
+function resetLocationForm() {
+  locationEditingId = null;
+  ["locationName", "locationLat", "locationLng"].forEach((id) => { $(id).value = ""; });
+  $("locationType").value = "landmark";
+  $("locationBuilding").value = "";
+  $("locationClassroom").value = "";
+  $("locationFormTitle").textContent = "Add a campus location";
+  $("saveLocation").textContent = "Save location";
+  $("cancelLocationEdit").classList.add("hidden-form");
+  if (locationPickMarker) { locationPickMarker.remove(); locationPickMarker = null; }
+}
+
+$("pickLocation").addEventListener("click", () => {
+  mapPickMode = "location";
+  flash($("locationMsg"), "Click the map to place this location.", true);
+});
+
+$("saveLocation").addEventListener("click", async () => {
+  const name = $("locationName").value.trim();
+  const lat = $("locationLat").valueAsNumber;
+  const lng = $("locationLng").valueAsNumber;
+  const buildingValue = $("locationBuilding").value;
+  const classroomValue = $("locationClassroom").value;
+  const payload = {
+    name,
+    location_type: $("locationType").value,
+    building_id: buildingValue ? Number(buildingValue) : null,
+    classroom_id: classroomValue ? Number(classroomValue) : null,
+    lat,
+    lng,
+  };
+  if (name.length < 2 || name.length > 150) {
+    return flash($("locationMsg"), "Location name must be between 2 and 150 characters.", false);
+  }
+  if (payload.location_type === "entrance" && !payload.building_id) {
+    return flash($("locationMsg"), "Choose the building this entrance belongs to.", false);
+  }
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return flash($("locationMsg"), "Choose a map location or enter valid latitude and longitude coordinates.", false);
+  }
+  try {
+    if (locationEditingId) await api(`/api/locations/places/${locationEditingId}`, "PUT", payload);
+    else await api("/api/locations/places", "POST", payload);
+    flash($("locationMsg"), locationEditingId ? "Location updated." : "Location added.", true);
+    resetLocationForm();
+    await refreshLocations();
+  } catch (error) {
+    flash($("locationMsg"), error.message, false);
+  }
+});
+
+$("cancelLocationEdit").addEventListener("click", resetLocationForm);
+$("locationEdit").addEventListener("click", () => {
+  const location = selectedLocation();
+  if (!location) return;
+  locationEditingId = location.id;
+  $("locationName").value = location.name;
+  $("locationType").value = location.location_type;
+  $("locationBuilding").value = location.building_id || "";
+  $("locationClassroom").value = location.classroom_id || "";
+  $("locationLat").value = location.lat;
+  $("locationLng").value = location.lng;
+  $("locationFormTitle").textContent = "Edit campus location";
+  $("saveLocation").textContent = "Update location";
+  $("cancelLocationEdit").classList.remove("hidden-form");
+  map.flyTo({ center: [location.lng, location.lat], zoom: 19.3, duration: 600 });
+  if (locationPickMarker) locationPickMarker.setLngLat([location.lng, location.lat]);
+  else locationPickMarker = new maplibregl.Marker({ element: makeEl("mk mk-pick"), anchor: "center" })
+    .setLngLat([location.lng, location.lat]).addTo(map);
+});
+
+$("locationDelete").addEventListener("click", async () => {
+  const location = selectedLocation();
+  if (!location || !confirm(`Delete ${location.name}?`)) return;
+  try {
+    await api(`/api/locations/places/${location.id}`, "DELETE");
+    resetLocationForm();
+    await refreshLocations();
+  } catch (error) {
+    flash($("locationMsg"), error.message, false);
+  }
+});
+
+async function saveMainGate(lat, lng) {
+  try {
+    await api("/api/campus/main-gate", "PUT", { lat, lng });
+    mainGate = { lat, lng };
+    renderMainGate();
+    flash($("formMsg"), "Main Gate location saved.", true);
+  } catch (error) {
+    flash($("formMsg"), error.message, false);
+  }
+}
+
+$("setMainGate").addEventListener("click", () => {
+  mapPickMode = "main-gate";
+  $("mainGateStatus").textContent = "Click the map at the actual Main Gate.";
+});
+
+$("clearMainGate").addEventListener("click", async () => {
+  if (!mainGate || !confirm("Remove the saved Main Gate location?")) return;
+  try {
+    await api("/api/campus/main-gate", "DELETE");
+    mainGate = null;
+    renderMainGate();
+  } catch (error) {
+    flash($("formMsg"), error.message, false);
+  }
+});
 
 $("saveRoom").addEventListener("click", async () => {
   const latInput = $("roomLat");
@@ -546,11 +761,34 @@ function renderDrawPreview() {
 function snapToWalkwayPoint(lngLat) {
   const here = map.project(lngLat);
   let best = null;
-  const candidates = [...walkways.flat().map(([lat, lng]) => ({ lat, lng })), ...drawPoints];
+  const routePins = allLocations
+    .filter((location) => location.location_type === "entrance")
+    .map(({ lat, lng }) => ({ lat, lng }));
+  if (mainGate) routePins.push(mainGate);
+  const candidates = [...walkways.flat().map(([lat, lng]) => ({ lat, lng })), ...routePins, ...drawPoints];
   candidates.forEach((c) => {
     const px = map.project([c.lng, c.lat]);
     const d = Math.hypot(px.x - here.x, px.y - here.y);
     if (d <= 12 && (!best || d < best.d)) best = { d, c };
+  });
+  walkways.forEach((path) => {
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = map.project([path[i][1], path[i][0]]);
+      const b = map.project([path[i + 1][1], path[i + 1][0]]);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const t = Math.max(0, Math.min(1, lengthSquared === 0
+        ? 0
+        : ((here.x - a.x) * dx + (here.y - a.y) * dy) / lengthSquared));
+      const px = a.x + t * dx;
+      const py = a.y + t * dy;
+      const d = Math.hypot(px - here.x, py - here.y);
+      if (d <= 12 && (!best || d < best.d)) {
+        const snapped = map.unproject([px, py]);
+        best = { d, c: { lat: snapped.lat, lng: snapped.lng } };
+      }
+    }
   });
   return best ? best.c : null;
 }
@@ -581,7 +819,7 @@ function endDrawing() {
   const was = drawMode;
   drawMode = null;
   $("drawHeightLabel").classList.remove("hidden-form");
-  if (was && was.kind === "boundary") applyBoundary(map, currentBoundary); // restore the cover + lock
+  if (was && ["boundary", "walkway"].includes(was.kind)) applyBoundary(map, currentBoundary);
   drawPoints = [];
   clearDrawVertices();
   drawToolbar.classList.add("hidden-form");
@@ -626,6 +864,13 @@ function startWalkwayDrawing() {
   $("drawHeightLabel").classList.add("hidden-form");
   drawToolbar.classList.remove("hidden-form");
   refreshDrawUI();
+  setMaskVisible(map, false);
+  const boundaryPoints = boundaryLatLngs(currentBoundary);
+  map.setMaxBounds(
+    boundaryPoints && boundaryPoints.length >= 3
+      ? boundsOf(boundaryPoints, 1500)
+      : configBounds(6)
+  );
   renderDrawPreview();
 }
 $("drawWalkway").addEventListener("click", startWalkwayDrawing);
@@ -711,7 +956,7 @@ function renderWalkwayList() {
   if (!ul) return;
   ul.innerHTML = "";
   if (walkways.length === 0) {
-    ul.innerHTML = '<li class="empty-note">No walkways yet — students will get a straight line instead of a route along the paths.</li>';
+    ul.innerHTML = '<li class="empty-note">No walkable paths yet. Routes stay unavailable until the network is mapped.</li>';
     return;
   }
   walkways.forEach((w, i) => {
@@ -743,6 +988,7 @@ function renderBuildingList() {
   if (current) select.value = current;
   updateBuildingActions();
   renderRoomList();
+  renderLocationAssociationOptions();
 }
 
 function selectedBuilding() {
@@ -782,14 +1028,51 @@ $("buildingDelete").addEventListener("click", async () => {
     await loadBuildings();
     await loadBuildingShapes();
     await refreshRooms();
+    await refreshLocations();
   } catch (err) {
     flash($("formMsg"), err.message, false);
   }
 });
 
 // ---------- USERS ----------
+async function setAccountApproval(user, status) {
+  try {
+    await api(`/api/users/${user.id}/approval`, "PUT", { status });
+    flash($("userMsg"), status === "approved" ? "Account approved." : "Account rejected.", true);
+    await loadUsers();
+  } catch (err) {
+    flash($("userMsg"), err.message, false);
+  }
+}
+
+function renderApprovalQueue(users) {
+  const pendingUsers = users.filter((user) => user.approval_status === "pending");
+  const list = $("pendingUserList");
+  $("pendingUserCount").textContent = pendingUsers.length;
+  list.replaceChildren();
+  if (!pendingUsers.length) {
+    list.innerHTML = '<li class="empty-note">No accounts waiting for approval.</li>';
+    return;
+  }
+
+  pendingUsers.forEach((user) => {
+    const idLabel = user.role === "staff" ? "Staff ID" : "LRN";
+    const item = document.createElement("li");
+    item.innerHTML = `<div class="item-main"><div class="item-title">${escapeHtml(user.full_name)}</div>
+      <div class="item-sub">@${escapeHtml(user.username)} · ${escapeHtml(user.role)} · ${idLabel}: ${escapeHtml(user.id_number || "Missing")}</div></div>
+      <div class="item-actions">
+        <button class="link-btn" data-act="approve" type="button">Approve</button>
+        <button class="link-btn danger" data-act="reject" type="button">Reject</button>
+      </div>`;
+    item.querySelector('[data-act="approve"]').addEventListener("click", () => setAccountApproval(user, "approved"));
+    item.querySelector('[data-act="reject"]').addEventListener("click", () => setAccountApproval(user, "rejected"));
+    list.appendChild(item);
+  });
+}
+
 async function loadUsers() {
   const { users } = await api("/api/users");
+  renderApprovalQueue(users);
   $("userCount").textContent = users.length;
   const ul = $("userList");
   ul.innerHTML = "";
@@ -805,20 +1088,11 @@ async function loadUsers() {
     li.innerHTML = `<div class="item-main"><div class="item-title">${escapeHtml(u.full_name)}${isMe ? " (you)" : ""}</div>
       <div class="item-sub">@${escapeHtml(u.username)} · ${escapeHtml(u.id_number || "No ID")} · <strong>${escapeHtml(status)}</strong></div></div>
       <div class="item-actions">
-        ${pending ? `<button class="link-btn" data-act="approve" type="button">Approve</button><button class="link-btn danger" data-act="reject" type="button">Reject</button>` : ""}
-        <select ${isMe ? "disabled" : ""}>
+        <select ${isMe || pending ? "disabled" : ""}>
           ${["admin", "staff", "student"].map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${r}</option>`).join("")}
         </select>
         ${isMe ? "" : '<button class="link-btn danger" data-act="delete" type="button">Delete</button>'}
       </div>`;
-    li.querySelector('[data-act="approve"]')?.addEventListener("click", async () => {
-      try { await api(`/api/users/${u.id}/approval`, "PUT", { status: "approved" }); flash($("userMsg"), "Account approved.", true); await loadUsers(); }
-      catch (err) { flash($("userMsg"), err.message, false); }
-    });
-    li.querySelector('[data-act="reject"]')?.addEventListener("click", async () => {
-      try { await api(`/api/users/${u.id}/approval`, "PUT", { status: "rejected" }); flash($("userMsg"), "Account rejected.", true); await loadUsers(); }
-      catch (err) { flash($("userMsg"), err.message, false); }
-    });
     li.querySelector("select").addEventListener("change", async (e) => {
       try { await api(`/api/users/${u.id}/role`, "PUT", { role: e.target.value }); flash($("userMsg"), "Role updated.", true); }
       catch (err) { flash($("userMsg"), err.message, false); loadUsers(); }
@@ -833,12 +1107,40 @@ async function loadUsers() {
   });
 }
 
+function updateAccountIdField(clearValue = true) {
+  const role = $("newRole").value;
+  const isStudent = role === "student";
+  const requiresId = isStudent || role === "staff";
+  const input = $("newIdNumber");
+  $("newIdField").classList.toggle("hidden-form", !requiresId);
+  $("newIdLabel").textContent = isStudent ? "LRN (12 digits)" : "Staff ID";
+  $("newIdHint").textContent = isStudent
+    ? "Enter the student's 12-digit LRN."
+    : "Enter a 4-20 character staff ID using letters, numbers, or dashes.";
+  input.required = requiresId;
+  input.inputMode = isStudent ? "numeric" : "text";
+  input.minLength = isStudent ? 12 : requiresId ? 4 : 0;
+  input.maxLength = isStudent ? 12 : 20;
+  input.pattern = isStudent ? "[0-9]{12}" : "[A-Za-z0-9-]{4,20}";
+  input.placeholder = isStudent ? "12-digit learner reference number" : "Enter staff ID";
+  if (clearValue) input.value = "";
+}
+
+$("newRole").addEventListener("change", () => updateAccountIdField());
+$("newIdNumber").addEventListener("input", () => {
+  if ($("newRole").value === "student") {
+    $("newIdNumber").value = $("newIdNumber").value.replace(/\D/g, "").slice(0, 12);
+  }
+});
+updateAccountIdField(false);
+
 $("createUser").addEventListener("click", async () => {
   const payload = {
     full_name: $("newFullName").value.trim(),
     username: $("newUsername").value.trim(),
     password: $("newPassword").value,
     role: $("newRole").value,
+    id_number: $("newRole").value === "admin" ? null : $("newIdNumber").value.trim().toUpperCase(),
   };
   if (payload.full_name.length < 2 || payload.full_name.length > 150) {
     return flash($("userMsg"), "Full name must be between 2 and 150 characters.", false);
@@ -852,9 +1154,15 @@ $("createUser").addEventListener("click", async () => {
   if (!["admin", "staff", "student"].includes(payload.role)) {
     return flash($("userMsg"), "Select a valid account role.", false);
   }
+  if (payload.role === "student" && !/^\d{12}$/.test(payload.id_number)) {
+    return flash($("userMsg"), "LRN must be exactly 12 digits.", false);
+  }
+  if (payload.role === "staff" && !/^[A-Za-z0-9-]{4,20}$/.test(payload.id_number)) {
+    return flash($("userMsg"), "Staff ID must be 4-20 letters, numbers, or dashes.", false);
+  }
   try {
     await api("/api/users", "POST", payload);
-    ["newFullName", "newUsername", "newPassword"].forEach((id) => ($(id).value = ""));
+    ["newFullName", "newUsername", "newPassword", "newIdNumber"].forEach((id) => ($(id).value = ""));
     flash($("userMsg"), "Account created.", true);
     await loadUsers();
   } catch (err) {
@@ -989,7 +1297,14 @@ initLegend();
 
 map.on("load", async () => {
   const errors = [];
-  for (const load of [loadBuildingShapes, () => loadBoundary(true), loadWalkways, refreshRooms]) {
+  for (const load of [
+    loadBuildingShapes,
+    () => loadBoundary(true),
+    loadWalkways,
+    refreshRooms,
+    refreshLocations,
+    loadMainGate,
+  ]) {
     try {
       await load();
     } catch (error) {

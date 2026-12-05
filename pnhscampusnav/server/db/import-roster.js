@@ -12,7 +12,7 @@ async function main() {
   const file = process.argv[2];
   if (!file) { console.error("Usage: node server/db/import-roster.js roster.csv"); process.exit(1); }
   const lines = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
-  const header = lines.shift().split(",").map((h) => h.trim().toLowerCase());
+  const header = lines.shift().split(",").map((h) => h.trim().toLowerCase().replace(/^"|"$/g, ""));
   const col = (name) => header.indexOf(name);
   if (["id_number", "type", "last_name", "first_name"].some((c) => col(c) < 0)) {
     console.error("Header must be: id_number,type,last_name,first_name"); process.exit(1);

@@ -5,6 +5,8 @@ const {
   isValidOptionalText,
   isValidDescription,
   isValidUsername,
+  isValidLrn,
+  isValidStaffId,
   isValidPassword,
   isValidCoordinate,
   parsePositiveId,
@@ -30,6 +32,16 @@ test("validates usernames and bcrypt-compatible passwords", () => {
   assert.equal(isValidPassword("short"), false);
   assert.equal(isValidPassword("é".repeat(37)), false);
   assert.equal(isValidPassword("existing", 1), true);
+});
+
+test("validates student LRNs and staff IDs", () => {
+  assert.equal(isValidLrn("012345678901"), true);
+  assert.equal(isValidLrn("12345678901"), false);
+  assert.equal(isValidLrn("12345678901a"), false);
+  assert.equal(isValidStaffId("AB12-34"), true);
+  assert.equal(isValidStaffId("A12"), false);
+  assert.equal(isValidStaffId("A".repeat(21)), false);
+  assert.equal(isValidStaffId("ID 1234"), false);
 });
 
 test("validates coordinate bounds, ids and building footprints", () => {

@@ -45,6 +45,20 @@ CREATE TABLE IF NOT EXISTS classrooms (
   INDEX idx_classrooms_building (building_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS campus_locations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL,
+  location_type ENUM('landmark', 'entrance') NOT NULL DEFAULT 'landmark',
+  building_id INT NULL,
+  classroom_id INT NULL,
+  lat DOUBLE NOT NULL,
+  lng DOUBLE NOT NULL,
+  FOREIGN KEY (building_id) REFERENCES buildings(id) ON DELETE SET NULL,
+  FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE SET NULL,
+  INDEX idx_campus_locations_building (building_id),
+  INDEX idx_campus_locations_classroom (classroom_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS location_logs (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -60,6 +74,7 @@ CREATE TABLE IF NOT EXISTS destination_logs (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
   classroom_id INT NULL,
+  campus_location_id INT NULL,
   destination_name VARCHAR(150) NOT NULL,
   building_name VARCHAR(150) NOT NULL,
   lat DOUBLE NOT NULL,
@@ -67,6 +82,7 @@ CREATE TABLE IF NOT EXISTS destination_logs (
   requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE SET NULL,
+  FOREIGN KEY (campus_location_id) REFERENCES campus_locations(id) ON DELETE SET NULL,
   INDEX idx_destination_user_time (user_id, requested_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

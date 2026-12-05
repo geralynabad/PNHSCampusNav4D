@@ -95,6 +95,47 @@ router.delete("/boundary", requireAuth, requireRole("admin"), async (req, res) =
 
 // ---------- Walkways (used to draw the route guide) ----------
 const WALKWAYS_KEY = "campus_walkways";
+const MAIN_GATE_KEY = "campus_main_gate";
+
+router.get("/main-gate", async (req, res) => {
+  try {
+    const [rows] = await pool.query("SELECT value FROM settings WHERE key_name = ?", [MAIN_GATE_KEY]);
+    const mainGate = rows[0] && rows[0].value
+      ? (typeof rows[0].value === "string" ? JSON.parse(rows[0].value) : rows[0].value)
+      : null;
+    res.json({ mainGate });
+  } catch (err) {
+    console.error("Get Main Gate error:", err);
+    res.status(500).json({ error: "Server error loading Main Gate location" });
+  }
+});
+
+router.put("/main-gate", requireAuth, requireRole("admin"), async (req, res) => {
+  const body = req.body || {};
+  if (!isValidCoordinate(body.lat, -90, 90) || !isValidCoordinate(body.lng, -180, 180)) {
+    return res.status(400).json({ error: "Enter valid Main Gate latitude and longitude coordinates." });
+  }
+  try {
+    await pool.query(
+      "INSERT INTO settings (key_name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)",
+      [MAIN_GATE_KEY, JSON.stringify({ lat: body.lat, lng: body.lng })]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Save Main Gate error:", err);
+    res.status(500).json({ error: "Server error saving Main Gate location" });
+  }
+});
+
+router.delete("/main-gate", requireAuth, requireRole("admin"), async (req, res) => {
+  try {
+    await pool.query("DELETE FROM settings WHERE key_name = ?", [MAIN_GATE_KEY]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Delete Main Gate error:", err);
+    res.status(500).json({ error: "Server error removing Main Gate location" });
+  }
+});
 
 // GET /api/campus/walkways -> everyone (the student map routes along these)
 router.get("/walkways", async (req, res) => {

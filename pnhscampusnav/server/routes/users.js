@@ -2,7 +2,14 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const pool = require("../db/pool");
 const { requireAuth, requireRole } = require("../middleware/auth");
-const { isValidName, isValidUsername, isValidPassword, parsePositiveId } = require("../validation");
+const {
+  isValidName,
+  isValidUsername,
+  isValidLrn,
+  isValidStaffId,
+  isValidPassword,
+  parsePositiveId,
+} = require("../validation");
 
 const router = express.Router();
 const ROLES = ["admin", "staff", "student"];
@@ -23,7 +30,7 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const { full_name, username, password, role } = req.body || {};
+    const { full_name, username, password, role, id_number } = req.body || {};
     const cleanName = typeof full_name === "string" ? full_name.trim() : "";
     const cleanUsername = typeof username === "string" ? username.trim() : "";
     if (!isValidName(cleanName)) {
@@ -36,15 +43,33 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Password must be at least 8 characters and no more than 72 UTF-8 bytes." });
     }
     if (!ROLES.includes(role)) return res.status(400).json({ error: "Invalid role" });
+    const idNumber = role === "admin" || typeof id_number !== "string"
+      ? ""
+      : id_number.trim().toUpperCase();
+    if (role === "student" && !isValidLrn(idNumber)) {
+      return res.status(400).json({ error: "LRN must be exactly 12 digits." });
+    }
+    if (role === "staff" && !isValidStaffId(idNumber)) {
+      return res.status(400).json({ error: "Staff ID must be 4-20 letters, numbers, or dashes." });
+    }
     const [existing] = await pool.query("SELECT id FROM users WHERE username = ?", [cleanUsername]);
     if (existing[0]) return res.status(409).json({ error: "Username already taken" });
+    if (idNumber) {
+      const [existingId] = await pool.query("SELECT id FROM users WHERE id_number = ?", [idNumber]);
+      if (existingId[0]) {
+        return res.status(409).json({ error: `This ${role === "student" ? "LRN" : "Staff ID"} is already linked to an account.` });
+      }
+    }
     const password_hash = await bcrypt.hash(password, 10);
     const [result] = await pool.query(
-      "INSERT INTO users (full_name, username, password_hash, role) VALUES (?, ?, ?, ?)",
-      [cleanName, cleanUsername, password_hash, role]
+      "INSERT INTO users (full_name, username, password_hash, role, id_number) VALUES (?, ?, ?, ?, ?)",
+      [cleanName, cleanUsername, password_hash, role, idNumber || null]
     );
     res.status(201).json({ id: result.insertId });
   } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ error: "Username or school ID already in use." });
+    }
     console.error("Create user error:", err);
     res.status(500).json({ error: "Server error creating user" });
   }
@@ -71,7 +96,15 @@ router.put("/:id/approval", async (req, res) => {
       await conn.rollback();
       return res.status(400).json({ error: "Admin accounts do not require approval" });
     }
-    if (status === "approved" && user.id_number) {
+    if (status === "approved") {
+      const idLabel = user.role === "staff" ? "Staff ID" : "LRN";
+      const validId = user.role === "staff"
+        ? isValidStaffId(user.id_number)
+        : isValidLrn(user.id_number);
+      if (!validId) {
+        await conn.rollback();
+        return res.status(400).json({ error: `This account needs a valid ${idLabel} before approval.` });
+      }
       const idType = user.role === "staff" ? "staff" : "lrn";
       const [rosterRows] = await conn.query(
         "SELECT id, claimed_by FROM school_roster WHERE id_number = ? AND id_type = ? FOR UPDATE",

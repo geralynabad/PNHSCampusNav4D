@@ -135,24 +135,31 @@ is a placeholder, so before your defense:
    Main / Annex / Administration blocks are placeholders: redraw or delete them.
 3. **Place each room.** In the same tab, add rooms and **click the
    map** where each room is — latitude and longitude fill in automatically.
+   For indoor routing, place the point on a mapped hallway or door path.
 
 OpenStreetMap has no height data for this campus, so building heights must be
 entered by hand; there is no way to download them.
-4. **Trace the walkways.** Still in the **Rooms** tab, under *Walkways
-   (route guide)*, click **Draw walkway** and click along each path people
-   really walk: the loop road, covered walks, shortcuts between buildings.
-   Click **Finish & save** for each one. Where two walkways meet, click right
-   on an existing point and the new point snaps onto it so the paths join.
-   The route guide only follows what you trace; with no walkways it falls back
-   to a straight line.
+4. **Map the route network.** Pin the real **Main Gate** under *Route network
+   setup*. Add each real building door as a campus location of type **Building
+   entrance**, associated with its building. Under *Walkways (route guide)*,
+   draw connected paths along outdoor walkways and outside approaches, then
+   through the pinned doors and along the actual hallways and stairs. Paths
+   snap to nearby path points, entrances, and the Main Gate; crossing paths
+   connect at their intersections. Draw only routes people can physically
+   walk; a route is unavailable until its graph is connected.
+5. **Add standalone locations.** In *Campus locations*, add places such as a
+   garden, flagpole, canteen, parking area, or court. Building and classroom
+   associations are optional. Place each marker on or near a mapped path; the
+   app only adds a short connector when it does not cross a saved building
+   footprint.
 
 ## 6b. Admin dashboard tabs
 
 | Tab | What it does |
 |---|---|
 | **Live** | Real-time map + list of every student/staff member currently sharing their location |
-| **Rooms** | Add / edit / delete rooms (click the map to set coordinates), add buildings, draw each building's 3D shape, the campus boundary and walkways |
-| **Users** | Create accounts with any role, change roles, delete accounts |
+| **Rooms** | Manage rooms and standalone locations, pin building entrances and the Main Gate, add buildings, draw 3D shapes, the campus boundary and walkable paths |
+| **Users** | Create accounts with role-specific student LRN or staff ID validation, approve/reject pending landing-page registrations, change roles, and delete accounts |
 | **History** | Pick a tracked user to view their GPS trail and saved navigation destinations on the map |
 
 ## 6c. Google Maps and destination history
@@ -197,21 +204,22 @@ databases create the table from `server/db/schema.sql`.
 
 ## 6d. Route guide ("Navigate here")
 
-On the map page, search for a room (or tap its marker) and press
-**Navigate here**. The sidebar shows a *Route guide* card with the destination,
-the walking distance and an estimated time. A blue line leads from the user's
-live position to the destination along the traced walkways, and it shortens
-and updates as they move. When they reach the room they press **I've
-arrived**: the line, the destination flag and the card all disappear.
-**Cancel navigation** ends it early.
+On the map page, search for a room or campus location, choose a start and
+destination, then press **Find walkable route**. A blue line follows the
+shortest connected path through the mapped walkable graph. Routes from outside
+the campus pass through the pinned Main Gate; routes into a building use one of
+that building's pinned entrances. If the required graph is missing or
+disconnected, the app displays **No walkable route found.** It never draws a
+straight-line fallback. When the destination is reached, press **I've arrived**;
+**Cancel navigation** ends the route early.
 
 - Signed-in students and staff use the route guide while sharing their live
-  location (the same sharing the admin dashboard shows). Selecting a
-  destination is also saved to **Trail History** for admin review.
+  location (the same sharing the admin dashboard shows) when **My current
+  location** is selected as the start. Any room or campus location can also be
+  selected as either endpoint. Selecting a destination is saved to **Trail
+  History** for admin review.
 - **Guests** can use it too, but their location stays on their own device:
   nothing is sent to the server or saved. The button says "Use my location".
-- If no walkway connects the user's spot to the room, the line is dashed and
-  straight, and the card says so.
 - A **Legend** on the map explains every symbol. It is open on large screens,
   closed on phones, and remembers the user's choice.
 - **Google Maps** opens Google Maps in a separate tab. Its imagery is not live
@@ -294,8 +302,15 @@ role (view-only, not tracked).
 
 ## 10. Known limitations
 
-- The route guide is only as good as the walkways you trace and the phone's GPS (often off by several meters, and worse next to tall buildings or indoors). It does not know about stairs, closed gates, or which floor a room is on.
-- Walkways that nearly touch (within about 6 m) are treated as joined; if two paths should NOT connect, keep them farther apart.
+- The route guide is only as accurate as the admin-mapped paths, boundary,
+  building footprints, entrances, Main Gate, and phone GPS. Missing or
+  disconnected data results in **No walkable route found.**
+- Paths connect when drawn to the same point or within 1.5 m. Building-crossing
+  path segments must meet a pinned entrance; standalone/GPS connectors are
+  rejected when they cross a saved building footprint.
+- The graph represents paths as drawn; admins must trace actual hallways,
+  doors, stairs, and outside approaches and keep them current when campus
+  access changes.
 
 - Map tiles need an internet connection; the in-app 3D map uses OpenFreeMap
   and Google Maps opens externally.
