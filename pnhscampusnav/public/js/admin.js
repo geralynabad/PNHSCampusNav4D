@@ -60,16 +60,25 @@ const map = new maplibregl.Map({
   pitch: DEFAULT_VIEW.pitch,
   bearing: DEFAULT_VIEW.bearing,
   maxBounds: configBounds(),
-  minZoom: 16.5,
-  maxZoom: 20,
+  minZoom: 15.5,
+  maxZoom: 21,
   attributionControl: { compact: true },
 });
 attachCompassControl(map);
+map.dragPan.enable();
+map.scrollZoom.enable();
+map.touchZoomRotate.enable();
 
 window.addEventListener("resize", () => {
   map.resize();
 });
+if ("ResizeObserver" in window) {
+  const mapResizeObserver = new ResizeObserver(() => map.resize());
+  mapResizeObserver.observe(document.querySelector(".map-wrap"));
+}
 
+document.getElementById("zoomIn").addEventListener("click", () => map.zoomIn({ duration: 250 }));
+document.getElementById("zoomOut").addEventListener("click", () => map.zoomOut({ duration: 250 }));
 document.getElementById("tiltUp").addEventListener("click", () => map.easeTo({ pitch: Math.min(map.getPitch() + 12, 75), duration: 300 }));
 document.getElementById("tiltDown").addEventListener("click", () => map.easeTo({ pitch: Math.max(map.getPitch() - 12, 0), duration: 300 }));
 document.getElementById("rotateLeft").addEventListener("click", () => map.easeTo({ bearing: map.getBearing() - 30, duration: 300 }));

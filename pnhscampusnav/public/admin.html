@@ -91,7 +91,9 @@
             <button id="drawBoundary" class="btn-small tooltip-trigger" type="button" data-tooltip="Draw or edit the school's outline. Drag existing corners or click to add corners." aria-label="Draw or edit campus boundary">Draw boundary</button>
             <button id="clearBoundary" class="btn-small btn-danger hidden-form tooltip-trigger" type="button" data-tooltip="Remove the saved campus boundary." aria-label="Remove campus boundary">Remove boundary</button>
           </div>
-          <button id="drawWalkway" class="btn-small" type="button">Draw walkway</button>
+          <div class="field-row admin-actions walkway-actions">
+            <button id="drawWalkway" class="btn-small" type="button">Draw walkway</button>
+          </div>
           <ul id="walkwayList" class="manage-list"></ul>
         </div>
 
@@ -155,6 +157,9 @@
     <div class="map-wrap">
       <div id="map"></div>
       <div class="map-controls">
+        <button id="zoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="zoomOut" type="button" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <div class="map-controls-sep"></div>
         <button id="tiltUp" title="Tilt up">▲</button>
         <button id="tiltDown" title="Tilt down">▼</button>
         <div class="map-controls-sep"></div>

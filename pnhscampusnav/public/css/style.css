@@ -276,7 +276,14 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 }
 
 /* ---------- App shell ---------- */
-.app-shell { height: 100vh; display: grid; grid-template-columns: 320px 1fr; transition: grid-template-columns .24s var(--ease-out); }
+.app-shell {
+  --sidebar-width: min(48vw, 640px);
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(320px, var(--sidebar-width)) minmax(0, 1fr);
+  transition: grid-template-columns .24s var(--ease-out);
+}
 .mobile-header { display: none; }
 .sidebar {
   position: relative;
@@ -285,7 +292,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   transition: padding .24s var(--ease-out), overflow .24s var(--ease-out);
 }
 .sidebar-toggle {
-  position: fixed; z-index: 1000; top: 50%; left: 292px;
+  position: fixed; z-index: 1000; top: 50%; left: calc(var(--sidebar-width) - 28px);
   width: 56px; height: 56px; border: 3px solid #fff; border-radius: 50%;
   background: var(--forest-700); color: #fff;
   box-shadow: 0 5px 18px rgba(22,40,28,.28); display: grid; place-items: center;
@@ -308,7 +315,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 @media (max-width: 760px) {
   .app-shell {
     grid-template-columns: 1fr;
-    grid-template-rows: 64px minmax(34vh, 38vh) minmax(62vh, 66vh);
+    grid-template-rows: 64px minmax(0, 38dvh) minmax(0, 1fr);
     height: 100dvh;
   }
   .app-shell.sidebar-collapsed {
@@ -327,7 +334,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
     border-bottom: 1px solid var(--line);
   }
   .mobile-header .brand-logo { width: 36px; height: 36px; }
-  .sidebar { order: 2; max-height: 38vh; min-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar { order: 2; max-height: 38dvh; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
   .app-shell.sidebar-collapsed .sidebar { min-height: 0; max-height: 0; height: 0; padding: 0; overflow: hidden; border-bottom: 0; }
   .app-shell.sidebar-collapsed .sidebar > * { visibility: hidden; }
   .sidebar-toggle {
@@ -354,14 +361,6 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   .map-wrap { order: 3; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
-  .app-shell {
-    grid-template-rows: 64px minmax(34vh, 38vh) minmax(62vh, 66vh);
-  }
-  .app-shell.sidebar-collapsed { grid-template-rows: 64px 0 calc(100dvh - 64px); }
-  .sidebar {
-    max-height: 38vh;
-    min-height: 34vh;
-  }
   .map-controls {
     top: 8px;
     right: 8px;
@@ -469,8 +468,8 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .logout-dialog-actions .btn-primary { background: var(--forest-700); }
 .logout-dialog-actions .btn-primary:hover { background: var(--forest-800); }
 
-.map-wrap { position: relative; width: 100%; height: 100%; }
-#map { width: 100%; height: 100%; background: var(--forest-50); }
+.map-wrap { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; overscroll-behavior: contain; }
+#map { width: 100%; height: 100%; min-width: 0; min-height: 0; background: var(--forest-50); }
 
 /* MapLibre popup tweaks */
 .maplibregl-popup-content { border-radius: var(--radius-s); box-shadow: var(--shadow-pop); padding: 10px 12px; }
@@ -615,6 +614,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .field-row .field { flex: 1; margin-bottom: 16px; min-width: 0; }
 .field-row.admin-actions { align-items: stretch; }
 .field-row.admin-actions .btn-small { flex: 1; margin: 0; }
+.walkway-actions { margin-top: 12px; }
 .hint { font-size: 0.78rem; color: var(--ink-soft); margin: -6px 0 12px; line-height: 1.4; }
 .form-msg {
   font-size: 0.82rem; padding: 0 10px; border-radius: var(--radius-s); margin-bottom: 0;

@@ -1,5 +1,5 @@
 // Shared helper: draws the school's boundary on a MapLibre map, covers
-// everything outside it, and locks the map to the boundary's extent.
+// everything outside it, and keeps panning near the boundary.
 import { CAMPUS_CENTER, HALF_EXTENT_M } from "/js/campus-config.js";
 
 const MASK_SRC = "campus-mask";
@@ -92,7 +92,7 @@ export function applyBoundary(map, boundary) {
   });
   map.addLayer({ id: LINE_LAYER, type: "line", source: LINE_SRC, paint: { "line-color": "#2b6138", "line-width": 3 } }, before);
 
-  const locked = boundsOf(points, 25);
+  const locked = boundsOf(points, 100);
   map.setMaxBounds(locked);
   return boundsOf(points, 0);
 }
