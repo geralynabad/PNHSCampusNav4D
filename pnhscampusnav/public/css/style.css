@@ -645,6 +645,7 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .field-row.admin-actions .btn-small { flex: 1 1 140px; min-width: 0; margin: 0; white-space: normal; }
 .walkway-actions { margin-top: 12px; }
 .hint { font-size: 0.78rem; color: var(--ink-soft); margin: -6px 0 12px; line-height: 1.4; }
+#mainGateStatus { margin-top: 4px; }
 .form-msg {
   font-size: 0.82rem; padding: 0 10px; border-radius: var(--radius-s); margin-bottom: 0;
   max-height: 0; opacity: 0; overflow: hidden;
