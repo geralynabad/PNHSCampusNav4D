@@ -103,14 +103,6 @@ function goHome(duration) {
 }
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
 
-const googleMapsOpen = document.getElementById("googleMapsOpen");
-googleMapsOpen.addEventListener("click", () => {
-  const center = map.getCenter();
-  const position = lastPos || { lat: center.lat, lng: center.lng };
-  const query = new URLSearchParams({ api: "1", query: `${position.lat},${position.lng}` });
-  googleMapsOpen.href = `https://www.google.com/maps/search/?${query}`;
-});
-
 async function loadBoundary() {
   const res = await fetch("/api/campus/boundary");
   const { boundary } = await res.json();
@@ -443,6 +435,9 @@ function ensureSocket() {
   socket.on("auth-error", (msg) => {
     trackStatusText.textContent = msg;
     stopTracking();
+  });
+  socket.on("location-error", (msg) => {
+    trackStatusText.textContent = msg;
   });
   return socket;
 }

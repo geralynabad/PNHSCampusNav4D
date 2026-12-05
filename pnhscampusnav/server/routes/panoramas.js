@@ -3,6 +3,7 @@ const multer = require("multer");
 const sharp = require("sharp");
 const pool = require("../db/pool");
 const { requireAuth, requireRole } = require("../middleware/auth");
+const { isValidDescription, parsePositiveId } = require("../validation");
 
 const router = express.Router();
 const MAX_IMAGE_BYTES = 16_777_215;
@@ -31,19 +32,23 @@ function parseUpload(req, res, next) {
   });
 }
 
-function parseId(value) {
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
 function validateFields(body) {
-  const title = String(body.title || "").trim();
-  const description = String(body.description || "").trim();
-  const lat = Number(body.lat);
-  const lng = Number(body.lng);
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const description = body.description === undefined || body.description === null
+    ? ""
+    : typeof body.description === "string" ? body.description.trim() : null;
+  const hasCoordinates = [body.lat, body.lng].every((value) =>
+    (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
+    Number.isFinite(Number(value)));
+  const lat = hasCoordinates ? Number(body.lat) : NaN;
+  const lng = hasCoordinates ? Number(body.lng) : NaN;
 
-  if (!title || title.length > 150) throw httpError(400, "Title is required and must be 150 characters or fewer.");
-  if (description.length > 4000) throw httpError(400, "Description must be 4000 characters or fewer.");
+  if (!title || title.length > 150 || /[\u0000-\u001f\u007f]/.test(title)) {
+    throw httpError(400, "Title is required, must be 150 characters or fewer, and cannot contain control characters.");
+  }
+  if (description === null || !isValidDescription(description, 4000)) {
+    throw httpError(400, "Description must be text of 4000 characters or fewer.");
+  }
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
     throw httpError(400, "Valid latitude and longitude are required. Pin the panorama on the map.");
   }
@@ -94,7 +99,7 @@ router.get("/", async (req, res) => {
 });
 
 router.get("/:id/image", async (req, res) => {
-  const id = parseId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: "A valid panorama id is required." });
 
   try {
@@ -124,7 +129,7 @@ router.post("/", requireAuth, requireRole("admin"), parseUpload, async (req, res
 });
 
 router.put("/:id", requireAuth, requireRole("admin"), parseUpload, async (req, res) => {
-  const id = parseId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: "A valid panorama id is required." });
 
   try {
@@ -143,7 +148,7 @@ router.put("/:id", requireAuth, requireRole("admin"), parseUpload, async (req, r
 });
 
 router.delete("/:id", requireAuth, requireRole("admin"), async (req, res) => {
-  const id = parseId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: "A valid panorama id is required." });
 
   try {

@@ -3,16 +3,18 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const pool = require("../db/pool");
 const { JWT_SECRET, requireAuth } = require("../middleware/auth");
+const { isValidName, isValidUsername, isValidPassword } = require("../validation");
 
 const router = express.Router();
 
 router.post("/login", async (req, res) => {
   try {
     const { username, password } = req.body || {};
-    if (!username || !password) {
-      return res.status(400).json({ error: "Username and password are required" });
+    const cleanUsername = typeof username === "string" ? username.trim() : "";
+    if (!isValidUsername(cleanUsername) || !isValidPassword(password, 1)) {
+      return res.status(400).json({ error: "Enter a valid username and password." });
     }
-    const [rows] = await pool.query("SELECT * FROM users WHERE username = ?", [username]);
+    const [rows] = await pool.query("SELECT * FROM users WHERE username = ?", [cleanUsername]);
     const user = rows[0];
     if (!user) return res.status(401).json({ error: "Invalid username or password" });
     if (user.approval_status === "pending") {
@@ -46,13 +48,24 @@ router.post("/register", async (req, res) => {
   let conn;
   try {
     const { full_name, username, password, role, id_number } = req.body || {};
-    if (!full_name || !username || !password) {
-      return res.status(400).json({ error: "Full name, username, and password are required" });
+    const cleanName = typeof full_name === "string" ? full_name.trim() : "";
+    const cleanUsername = typeof username === "string" ? username.trim() : "";
+    if (!isValidName(cleanName)) {
+      return res.status(400).json({ error: "Enter a name between 2 and 150 characters." });
     }
-    const allowedRole = role === "staff" ? "staff" : "student";
+    if (!isValidUsername(cleanUsername)) {
+      return res.status(400).json({ error: "Username must be 3-50 characters using letters, numbers, dots, underscores or hyphens." });
+    }
+    if (!isValidPassword(password)) {
+      return res.status(400).json({ error: "Password must be at least 8 characters and no more than 72 UTF-8 bytes." });
+    }
+    if (!["student", "staff"].includes(role)) {
+      return res.status(400).json({ error: "Choose student or staff as the account type." });
+    }
+    const allowedRole = role;
     const idType = allowedRole === "staff" ? "staff" : "lrn";
     const idLabel = allowedRole === "staff" ? "Staff ID" : "LRN";
-    const id = String(id_number || "").trim().toUpperCase();
+    const id = typeof id_number === "string" ? id_number.trim().toUpperCase() : "";
 
     if (!id) return res.status(400).json({ error: `${idLabel} is required` });
     if (idType === "lrn" && !LRN_RE.test(id)) {
@@ -89,7 +102,7 @@ router.post("/register", async (req, res) => {
       return res.status(409).json({ error: `This ${idLabel} already has a registration request.` });
     }
 
-    const [taken] = await conn.query("SELECT id FROM users WHERE username = ?", [username]);
+    const [taken] = await conn.query("SELECT id FROM users WHERE username = ?", [cleanUsername]);
     if (taken[0]) {
       await conn.rollback();
       return res.status(409).json({ error: "Username already taken" });
@@ -98,7 +111,7 @@ router.post("/register", async (req, res) => {
     const password_hash = await bcrypt.hash(password, 10);
     const [result] = await conn.query(
       "INSERT INTO users (full_name, username, password_hash, role, id_number, approval_status) VALUES (?, ?, ?, ?, ?, 'pending')",
-      [full_name, username, password_hash, allowedRole, id]
+      [cleanName, cleanUsername, password_hash, allowedRole, id]
     );
     await conn.commit();
 

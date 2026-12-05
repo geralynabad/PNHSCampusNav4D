@@ -2,6 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const pool = require("../db/pool");
 const { requireAuth, requireRole } = require("../middleware/auth");
+const { isValidName, isValidUsername, isValidPassword, parsePositiveId } = require("../validation");
 
 const router = express.Router();
 const ROLES = ["admin", "staff", "student"];
@@ -23,16 +24,24 @@ router.get("/", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { full_name, username, password, role } = req.body || {};
-    if (!full_name || !username || !password) {
-      return res.status(400).json({ error: "full_name, username, and password are required" });
+    const cleanName = typeof full_name === "string" ? full_name.trim() : "";
+    const cleanUsername = typeof username === "string" ? username.trim() : "";
+    if (!isValidName(cleanName)) {
+      return res.status(400).json({ error: "Enter a name between 2 and 150 characters." });
+    }
+    if (!isValidUsername(cleanUsername)) {
+      return res.status(400).json({ error: "Username must be 3-50 characters using letters, numbers, dots, underscores or hyphens." });
+    }
+    if (!isValidPassword(password)) {
+      return res.status(400).json({ error: "Password must be at least 8 characters and no more than 72 UTF-8 bytes." });
     }
     if (!ROLES.includes(role)) return res.status(400).json({ error: "Invalid role" });
-    const [existing] = await pool.query("SELECT id FROM users WHERE username = ?", [username]);
+    const [existing] = await pool.query("SELECT id FROM users WHERE username = ?", [cleanUsername]);
     if (existing[0]) return res.status(409).json({ error: "Username already taken" });
     const password_hash = await bcrypt.hash(password, 10);
     const [result] = await pool.query(
       "INSERT INTO users (full_name, username, password_hash, role) VALUES (?, ?, ?, ?)",
-      [full_name, username, password_hash, role]
+      [cleanName, cleanUsername, password_hash, role]
     );
     res.status(201).json({ id: result.insertId });
   } catch (err) {
@@ -42,6 +51,8 @@ router.post("/", async (req, res) => {
 });
 
 router.put("/:id/approval", async (req, res) => {
+  const userId = parsePositiveId(req.params.id);
+  if (!userId) return res.status(400).json({ error: "A valid user id is required." });
   const status = req.body && req.body.status;
   if (!["approved", "rejected"].includes(status)) {
     return res.status(400).json({ error: "Approval status must be approved or rejected" });
@@ -50,7 +61,7 @@ router.put("/:id/approval", async (req, res) => {
   try {
     conn = await pool.getConnection();
     await conn.beginTransaction();
-    const [rows] = await conn.query("SELECT * FROM users WHERE id = ? FOR UPDATE", [req.params.id]);
+    const [rows] = await conn.query("SELECT * FROM users WHERE id = ? FOR UPDATE", [userId]);
     const user = rows[0];
     if (!user) {
       await conn.rollback();
@@ -79,7 +90,7 @@ router.put("/:id/approval", async (req, res) => {
     }
     await conn.query(
       "UPDATE users SET approval_status = ?, approved_at = ?, approved_by = ? WHERE id = ?",
-      [status, status === "approved" ? new Date() : null, status === "approved" ? req.user.id : null, req.params.id]
+      [status, status === "approved" ? new Date() : null, status === "approved" ? req.user.id : null, userId]
     );
     await conn.commit();
     res.json({ ok: true, approval_status: status });
@@ -93,13 +104,17 @@ router.put("/:id/approval", async (req, res) => {
 });
 
 router.put("/:id/role", async (req, res) => {
+  const userId = parsePositiveId(req.params.id);
+  if (!userId) return res.status(400).json({ error: "A valid user id is required." });
   try {
     const { role } = req.body || {};
     if (!ROLES.includes(role)) return res.status(400).json({ error: "Invalid role" });
-    if (Number(req.params.id) === req.user.id) {
+    if (userId === req.user.id) {
       return res.status(400).json({ error: "You cannot change your own role" });
     }
-    await pool.query("UPDATE users SET role = ? WHERE id = ?", [role, req.params.id]);
+    const [existing] = await pool.query("SELECT id FROM users WHERE id = ?", [userId]);
+    if (!existing.length) return res.status(404).json({ error: "User not found" });
+    await pool.query("UPDATE users SET role = ? WHERE id = ?", [role, userId]);
     res.json({ ok: true });
   } catch (err) {
     console.error("Update role error:", err);
@@ -108,11 +123,14 @@ router.put("/:id/role", async (req, res) => {
 });
 
 router.delete("/:id", async (req, res) => {
+  const userId = parsePositiveId(req.params.id);
+  if (!userId) return res.status(400).json({ error: "A valid user id is required." });
   try {
-    if (Number(req.params.id) === req.user.id) {
+    if (userId === req.user.id) {
       return res.status(400).json({ error: "You cannot delete your own account" });
     }
-    await pool.query("DELETE FROM users WHERE id = ?", [req.params.id]);
+    const [result] = await pool.query("DELETE FROM users WHERE id = ?", [userId]);
+    if (!result.affectedRows) return res.status(404).json({ error: "User not found" });
     res.json({ ok: true });
   } catch (err) {
     console.error("Delete user error:", err);

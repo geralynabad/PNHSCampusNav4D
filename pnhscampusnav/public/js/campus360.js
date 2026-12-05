@@ -3,14 +3,12 @@ import * as maplibregl from "/vendor/maplibre/maplibre-gl.mjs";
 export function initCampus360(map) {
   const dialog = document.getElementById("campus360Dialog");
   const closeButton = document.getElementById("campus360Close");
-  const openButton = document.getElementById("campus360Open");
   const title = document.getElementById("campus360Title");
   const description = document.getElementById("campus360Description");
   const status = document.getElementById("campus360Status");
   const viewerElement = document.getElementById("campus360Viewer");
   const markers = new Map();
   let panoramas = [];
-  let loaded = false;
   let viewer = null;
   let loadError = "";
   let activeRequest = 0;
@@ -38,7 +36,7 @@ export function initCampus360(map) {
   }
 
   function show(panorama, trigger) {
-    returnFocus = trigger || openButton;
+    returnFocus = trigger;
     destroyViewer();
     title.textContent = panorama.title;
     description.textContent = panorama.description || "";
@@ -105,7 +103,6 @@ export function initCampus360(map) {
       throw new Error(loadError);
     }
     panoramas = result.panoramas;
-    loaded = true;
 
     markers.forEach((marker) => marker.remove());
     markers.clear();
@@ -130,46 +127,6 @@ export function initCampus360(map) {
     return panoramas;
   }
 
-  async function openLatest() {
-    if (!loaded) {
-      returnFocus = openButton;
-      title.textContent = "Campus 360";
-      description.textContent = "";
-      dialog.classList.remove("hidden-form");
-      dialog.setAttribute("aria-hidden", "false");
-      setStatus("Loading Campus 360 panoramas…");
-      closeButton.focus();
-      try {
-        await load();
-      } catch (error) {
-        console.error("Campus 360 panoramas could not be loaded:", error);
-        setStatus(loadError);
-        return;
-      }
-      if (dialog.classList.contains("hidden-form")) return;
-    }
-    if (loadError) {
-      dialog.classList.remove("hidden-form");
-      dialog.setAttribute("aria-hidden", "false");
-      title.textContent = "Campus 360";
-      description.textContent = "";
-      setStatus(loadError);
-      closeButton.focus();
-      return;
-    }
-    if (!panoramas.length) {
-      dialog.classList.remove("hidden-form");
-      dialog.setAttribute("aria-hidden", "false");
-      title.textContent = "Campus 360";
-      description.textContent = "";
-      setStatus("No Campus 360 panoramas are available yet.");
-      closeButton.focus();
-      return;
-    }
-    show(panoramas[0], openButton);
-  }
-
-  openButton.addEventListener("click", openLatest);
   closeButton.addEventListener("click", close);
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) close();
@@ -178,5 +135,5 @@ export function initCampus360(map) {
     if (event.key === "Escape" && !dialog.classList.contains("hidden-form")) close();
   });
 
-  return { load, open: show };
+  return { load };
 }

@@ -40,7 +40,7 @@
         <div>
           <p class="panel-title">Find a room</p>
           <div class="search-box">
-            <input id="searchInput" placeholder="Search room number or name…" autocomplete="off" />
+            <input id="searchInput" placeholder="Search room number or name…" autocomplete="off" maxlength="100" />
             <ul id="searchResults" class="result-list"></ul>
           </div>
         </div>
@@ -58,68 +58,64 @@
           <div id="formMsg" class="form-msg"></div>
           <div class="field">
             <label for="roomBuilding">Building</label>
-            <select id="roomBuilding"></select>
+            <select id="roomBuilding" required></select>
           </div>
           <div class="field-row">
-            <div class="field"><label for="roomNumber">Room no.</label><input id="roomNumber" /></div>
-            <div class="field"><label for="roomFloor">Floor</label><input id="roomFloor" placeholder="1st Floor" /></div>
+            <div class="field"><label for="roomNumber">Room no.</label><input id="roomNumber" maxlength="50" required /></div>
+            <div class="field"><label for="roomFloor">Floor</label><input id="roomFloor" placeholder="1st Floor" maxlength="50" /></div>
           </div>
-          <div class="field"><label for="roomName">Name (optional)</label><input id="roomName" placeholder="Computer Laboratory" /></div>
+          <div class="field"><label for="roomName">Name (optional)</label><input id="roomName" placeholder="Computer Laboratory" maxlength="150" /></div>
           <div class="field-row">
-            <div class="field"><label for="roomLat">Latitude</label><input id="roomLat" /></div>
-            <div class="field"><label for="roomLng">Longitude</label><input id="roomLng" /></div>
+            <div class="field"><label for="roomLat">Latitude</label><input id="roomLat" type="number" min="-90" max="90" step="any" required /></div>
+            <div class="field"><label for="roomLng">Longitude</label><input id="roomLng" type="number" min="-180" max="180" step="any" required /></div>
           </div>
-          <p class="hint">Tip: click the map to fill in latitude and longitude.</p>
-          <button id="saveRoom" class="btn-primary"><span class="btn-label">Save room</span></button>
-          <button id="cancelEdit" class="btn-ghost hidden-form" style="margin-top:8px;">Cancel edit</button>
+          <button id="saveRoom" class="btn-primary" type="button"><span class="btn-label">Save room</span></button>
+          <button id="cancelEdit" class="btn-ghost hidden-form" type="button" style="margin-top:8px;">Cancel edit</button>
         </div>
 
         <div>
           <p class="panel-title">Add a building</p>
           <div class="field-row">
-            <div class="field"><input id="buildingName" placeholder="Building name" /></div>
-            <button id="addBuilding" class="btn-small">Add</button>
+            <div class="field"><label for="buildingName">Building name</label><input id="buildingName" placeholder="Building name" minlength="2" maxlength="150" required /></div>
+            <button id="addBuilding" class="btn-small" type="button">Add building</button>
           </div>
         </div>
 
         <div>
           <p class="panel-title">Campus boundary</p>
           <div class="field-row">
-            <button id="drawBoundary" class="btn-small tooltip-trigger" data-tooltip="Draw or edit the school's outline. Drag existing corners or click to add corners." aria-label="Draw or edit campus boundary">Draw boundary</button>
-            <button id="clearBoundary" class="link-btn danger hidden-form tooltip-trigger" data-tooltip="No boundary yet — the map shows the surrounding area." aria-label="Remove campus boundary">Remove boundary</button>
+            <button id="drawBoundary" class="btn-small tooltip-trigger" type="button" data-tooltip="Draw or edit the school's outline. Drag existing corners or click to add corners." aria-label="Draw or edit campus boundary">Draw boundary</button>
+              <button id="clearBoundary" class="link-btn danger hidden-form tooltip-trigger" type="button" data-tooltip="No boundary yet — the map shows the surrounding area." aria-label="Remove campus boundary">Remove boundary</button>
           </div>
         </div>
 
         <div>
           <p class="panel-title">Walkways (route guide)</p>
-          <p class="hint">Trace the paths people really walk: roads, covered walks, shortcuts. Students then get a guide line along them, like a ride-hailing app. Where two walkways meet, click right on an existing point and the new one snaps onto it.</p>
-          <button id="drawWalkway" class="btn-small">Draw walkway</button>
+          <button id="drawWalkway" class="btn-small" type="button">Draw walkway</button>
           <ul id="walkwayList" class="manage-list"></ul>
         </div>
 
         <div>
           <p class="panel-title">3D building shapes</p>
-          <p class="hint">Each building needs a footprint (its outline) and a height before it shows as a 3D block. Draw it once per building.</p>
           <div class="field">
             <label for="buildingList">Building</label>
             <select id="buildingList"></select>
           </div>
           <div id="buildingListActions" class="field-row">
-            <button id="buildingDraw" class="btn-small">Draw shape</button>
-            <button id="buildingDelete" class="link-btn danger">Delete</button>
+            <button id="buildingDraw" class="btn-small" type="button">Draw shape</button>
+            <button id="buildingDelete" class="link-btn danger" type="button">Delete</button>
           </div>
         </div>
 
         <div>
           <p class="panel-title" id="panoramaFormTitle">Add Campus 360 panorama</p>
           <div id="panoramaMsg" class="form-msg"></div>
-          <div class="field"><label for="panoramaTitle">Title</label><input id="panoramaTitle" maxlength="150" /></div>
+          <div class="field"><label for="panoramaTitle">Title</label><input id="panoramaTitle" maxlength="150" required /></div>
           <div class="field"><label for="panoramaDescription">Description</label><textarea id="panoramaDescription" rows="3" maxlength="4000"></textarea></div>
           <div class="field">
             <label for="panoramaImage">360° equirectangular image</label>
             <input id="panoramaImage" type="file" accept="image/jpeg,image/png,image/webp" />
           </div>
-          <p class="hint">Use a 2:1 equirectangular panorama. Images are converted to JPEG and stored in the database.</p>
           <div class="field-row">
             <div class="field"><label for="panoramaLat">Latitude</label><input id="panoramaLat" readonly /></div>
             <div class="field"><label for="panoramaLng">Longitude</label><input id="panoramaLng" readonly /></div>
@@ -141,8 +137,8 @@
             <select id="roomList"></select>
           </div>
           <div id="roomListActions" class="field-row">
-            <button id="roomEdit" class="btn-small">Edit</button>
-            <button id="roomDelete" class="link-btn danger">Delete</button>
+            <button id="roomEdit" class="btn-small" type="button" disabled>Edit</button>
+            <button id="roomDelete" class="link-btn danger" type="button" disabled>Delete</button>
           </div>
         </div>
       </section>
@@ -151,16 +147,16 @@
         <div>
           <p class="panel-title">Create an account</p>
           <div id="userMsg" class="form-msg"></div>
-          <div class="field"><label for="newFullName">Full name</label><input id="newFullName" /></div>
+          <div class="field"><label for="newFullName">Full name</label><input id="newFullName" minlength="2" maxlength="150" required /></div>
           <div class="field-row">
-            <div class="field"><label for="newUsername">Username</label><input id="newUsername" /></div>
-            <div class="field"><label for="newPassword">Password</label><input id="newPassword" type="password" /></div>
+            <div class="field"><label for="newUsername">Username</label><input id="newUsername" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required /></div>
+            <div class="field"><label for="newPassword">Password</label><input id="newPassword" type="password" minlength="8" maxlength="72" required /></div>
           </div>
           <div class="field">
             <label for="newRole">Role</label>
             <select id="newRole"><option value="student">Student</option><option value="staff">Teacher / Staff</option><option value="admin">Admin</option></select>
           </div>
-          <button id="createUser" class="btn-primary"><span class="btn-label">Create account</span></button>
+          <button id="createUser" class="btn-primary" type="button"><span class="btn-label">Create account</span></button>
         </div>
         <div>
           <p class="panel-title">All users (<span id="userCount">0</span>)</p>
@@ -175,8 +171,8 @@
             <label for="historyUser">Tracked user</label>
             <select id="historyUser"></select>
           </div>
-          <button id="showTrail" class="btn-primary"><span class="btn-label">Show recent trail on map</span></button>
-          <button id="clearTrail" class="btn-ghost" style="margin-top:8px;">Clear trail</button>
+          <button id="showTrail" class="btn-primary" type="button" disabled><span class="btn-label">Show recent trail on map</span></button>
+          <button id="clearTrail" class="btn-ghost" type="button" style="margin-top:8px;">Clear trail</button>
           <p id="historySummary" class="hint" style="margin-top:12px;"></p>
         </div>
       </section>
@@ -201,8 +197,7 @@
         <div class="map-controls-sep"></div>
         <button id="resetView" title="Reset view">⟲</button>
       </div>
-      <a id="googleMapsOpen" class="google-maps-open" href="https://www.google.com/maps/search/?api=1&amp;query=11.1583%2C124.9917" target="_blank" rel="noopener noreferrer">Google Maps</a>
-      <button id="campus360Open" class="campus-360-open" type="button">Campus 360</button>
+      <a class="google-maps-open" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=11.1593468%2C124.9846820" target="_blank" rel="noopener noreferrer">Google Maps Street View</a>
       <button id="mapCompass" class="map-compass" type="button" aria-label="Reset map to north" title="Reset map to north">
         <svg class="map-compass-rose" viewBox="0 0 100 100" aria-hidden="true">
           <text class="map-compass-north" x="50" y="17" text-anchor="middle">N</text>
@@ -254,6 +249,22 @@
         <button id="logoutConfirm" class="btn-primary" type="button">Sign out</button>
       </div>
     </div>
+  </div>
+
+  <div id="campus360Dialog" class="campus-360-dialog hidden-form" role="dialog" aria-modal="true" aria-labelledby="campus360Title" aria-hidden="true">
+    <section class="campus-360-card">
+      <header class="campus-360-header">
+        <div>
+          <h2 id="campus360Title">Campus 360</h2>
+          <p id="campus360Description"></p>
+        </div>
+        <button id="campus360Close" class="street-view-close" type="button" aria-label="Close Campus 360 viewer">×</button>
+      </header>
+      <div class="campus-360-stage">
+        <p id="campus360Status" class="campus-360-status" role="status"></p>
+        <div id="campus360Viewer" class="campus-360-viewer"></div>
+      </div>
+    </section>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>

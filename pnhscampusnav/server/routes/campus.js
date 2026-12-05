@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requireAuth, requireRole } = require("../middleware/auth");
+const { isValidCoordinate } = require("../validation");
 
 const router = express.Router();
 
@@ -28,8 +29,8 @@ function validateBoundary(input) {
   if (!Array.isArray(ring) || ring.length < 4 || ring.length > 500) return null;
   const validPoint = (point) =>
     Array.isArray(point) && point.length === 2 &&
-    Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
-    Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90;
+    isValidCoordinate(point[0], -180, 180) &&
+    isValidCoordinate(point[1], -90, 90);
   if (!ring.every(validPoint)) return null;
 
   const first = ring[0];
@@ -114,7 +115,10 @@ router.get("/walkways", async (req, res) => {
 router.put("/walkways", requireAuth, requireRole("admin"), async (req, res) => {
   try {
     const { walkways } = req.body || {};
-    const validPoint = (p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n));
+    const validPoint = (p) =>
+      Array.isArray(p) && p.length === 2 &&
+      isValidCoordinate(p[0], -90, 90) &&
+      isValidCoordinate(p[1], -180, 180);
     const valid =
       Array.isArray(walkways) &&
       walkways.length <= 200 &&

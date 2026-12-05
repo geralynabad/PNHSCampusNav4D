@@ -88,12 +88,6 @@ function goHome(duration) {
   else map.easeTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], ...DEFAULT_VIEW, duration });
 }
 document.getElementById("resetView").addEventListener("click", () => goHome(500));
-const googleMapsOpen = $("googleMapsOpen");
-googleMapsOpen.addEventListener("click", () => {
-  const center = map.getCenter();
-  const query = new URLSearchParams({ api: "1", query: `${center.lat},${center.lng}` });
-  googleMapsOpen.href = `https://www.google.com/maps/search/?${query}`;
-});
 
 function renderBoundaryStatus() {
   const points = boundaryLatLngs(currentBoundary);
@@ -156,9 +150,20 @@ document.querySelectorAll(".tab").forEach((btn) => {
         panel.style.display = "none";
       }
     });
-    if (activeTab === "classrooms") { loadBuildings(); loadBuildingList(); }
-    if (activeTab === "users") loadUsers();
-    if (activeTab === "history") loadHistoryUsers();
+    const loading = activeTab === "classrooms"
+      ? Promise.all([loadBuildings(), loadBuildingList()])
+      : activeTab === "users"
+        ? loadUsers()
+        : activeTab === "history"
+          ? loadHistoryUsers()
+          : null;
+    if (loading) {
+      const requestedTab = activeTab;
+      loading.catch((error) => {
+        if (requestedTab === "history") $("historySummary").textContent = error.message;
+        else flash(requestedTab === "users" ? $("userMsg") : $("formMsg"), error.message, false);
+      });
+    }
     if (activeTab !== "classrooms" && pickMarker) { pickMarker.remove(); pickMarker = null; }
   });
 });
@@ -448,12 +453,21 @@ $("panoramaSave").addEventListener("click", async () => {
   const lat = Number(latValue);
   const lng = Number(lngValue);
   const image = $("panoramaImage").files[0];
-  if (!title || !latValue || !lngValue || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-    flash($("panoramaMsg"), "A title and map location are required.", false);
+  if (!title || title.length > 150 || description.length > 4000) {
+    flash($("panoramaMsg"), "Title is required (maximum 150 characters); description must be 4000 characters or fewer.", false);
+    return;
+  }
+  if (!latValue || !lngValue || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    flash($("panoramaMsg"), "Pin a valid map location before saving.", false);
     return;
   }
   if (!editingPanoramaId && !image) {
     flash($("panoramaMsg"), "Choose a 360° panorama image to upload.", false);
+    return;
+  }
+  if (image && (!["image/jpeg", "image/png", "image/webp"].includes(image.type) || image.size > 30 * 1024 * 1024)) {
+    flash($("panoramaMsg"), "Choose a JPEG, PNG, or WebP image no larger than 30 MB.", false);
     return;
   }
 
@@ -492,7 +506,9 @@ async function loadBuildings() {
   const { buildings } = await api("/api/classrooms/buildings");
   const sel = $("roomBuilding");
   const current = sel.value;
-  sel.innerHTML = buildings.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
+  sel.innerHTML = buildings.length
+    ? buildings.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("")
+    : '<option value="" selected disabled>Add a building first</option>';
   if (current) sel.value = current;
   renderRoomFilterBuildings(buildings);
 }
@@ -501,7 +517,7 @@ function renderRoomFilterBuildings(buildings) {
   const sel = $("roomFilterBuilding");
   if (!sel) return;
   const current = sel.value;
-  sel.innerHTML = buildings.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
+  sel.innerHTML = `<option value="">All buildings</option>${buildings.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("")}`;
   if (current) sel.value = current;
   renderRoomList();
 }
@@ -519,16 +535,28 @@ function resetRoomForm() {
 $("cancelEdit").addEventListener("click", resetRoomForm);
 
 $("saveRoom").addEventListener("click", async () => {
+  const latInput = $("roomLat");
+  const lngInput = $("roomLng");
   const payload = {
     building_id: Number($("roomBuilding").value),
     room_number: $("roomNumber").value.trim(),
     floor: $("roomFloor").value.trim(),
     name: $("roomName").value.trim(),
-    lat: parseFloat($("roomLat").value),
-    lng: parseFloat($("roomLng").value),
+    lat: latInput.valueAsNumber,
+    lng: lngInput.valueAsNumber,
   };
-  if (!payload.building_id || !payload.room_number || Number.isNaN(payload.lat) || Number.isNaN(payload.lng)) {
-    return flash($("formMsg"), "Building, room number, and a map location are required.", false);
+  if (!Number.isSafeInteger(payload.building_id) || payload.building_id < 1) {
+    return flash($("formMsg"), "Select a building before saving the room.", false);
+  }
+  if (!payload.room_number || payload.room_number.length > 50) {
+    return flash($("formMsg"), "Room number is required and must be 50 characters or fewer.", false);
+  }
+  if (payload.name.length > 150 || payload.floor.length > 50) {
+    return flash($("formMsg"), "Room name must be 150 characters or fewer and floor must be 50 characters or fewer.", false);
+  }
+  if (!Number.isFinite(payload.lat) || payload.lat < -90 || payload.lat > 90 ||
+      !Number.isFinite(payload.lng) || payload.lng < -180 || payload.lng > 180) {
+    return flash($("formMsg"), "Choose a map location or enter valid latitude and longitude coordinates.", false);
   }
   try {
     if (editingId) await api("/api/classrooms/" + editingId, "PUT", payload);
@@ -543,7 +571,9 @@ $("saveRoom").addEventListener("click", async () => {
 
 $("addBuilding").addEventListener("click", async () => {
   const name = $("buildingName").value.trim();
-  if (!name) return;
+  if (name.length < 2 || name.length > 150) {
+    return flash($("formMsg"), "Building name must be between 2 and 150 characters.", false);
+  }
   try {
     await api("/api/classrooms/buildings", "POST", { name });
     $("buildingName").value = "";
@@ -561,10 +591,10 @@ function renderRoomList() {
   const current = select.value;
   const rooms = allRooms.filter((room) => !filterBuilding || room.building_id === filterBuilding);
   $("roomCount").textContent = rooms.length;
-  select.innerHTML = rooms.map((room) => {
+  select.innerHTML = rooms.length ? rooms.map((room) => {
     const label = `${room.name || room.room_number} — Room ${room.room_number}${room.floor ? ` — ${formatFloor(room.floor)}` : ""}`;
     return `<option value="${room.id}">${escapeHtml(label)}</option>`;
-  }).join("");
+  }).join("") : '<option value="" selected disabled>No rooms available</option>';
   if (current) select.value = current;
   if (!select.value && rooms.length) select.value = rooms[0].id;
   const hasRooms = rooms.length > 0;
@@ -770,6 +800,11 @@ $("drawFinish").addEventListener("click", async () => {
   if (!isDrawing() || drawPoints.length < minPoints()) return;
   const mode = drawMode;
   const pts = drawPoints.map((p) => [p.lat, p.lng]);
+  const height = drawHeight.valueAsNumber;
+  if (mode.kind === "building" && (!Number.isFinite(height) || height < 2 || height > 60)) {
+    flash($("formMsg"), "Building height must be between 2 and 60 meters.", false);
+    return;
+  }
   try {
     if (mode.kind === "boundary") {
       const ring = pts.map(([lat, lng]) => [lng, lat]);
@@ -789,8 +824,7 @@ $("drawFinish").addEventListener("click", async () => {
       endDrawing();
       await loadWalkways();
     } else {
-      const height_m = Number(drawHeight.value) || 9;
-      await api(`/api/classrooms/buildings/${mode.id}`, "PUT", { footprint: pts, height_m });
+      await api(`/api/classrooms/buildings/${mode.id}`, "PUT", { footprint: pts, height_m: height });
       flash($("formMsg"), "Building shape saved.", true);
       endDrawing();
       await loadBuildingShapes();
@@ -876,9 +910,9 @@ function renderBuildingList() {
   const select = $("buildingList");
   if (!select) return;
   const current = select.value;
-  select.innerHTML = allBuildings.map((building) =>
+  select.innerHTML = allBuildings.length ? allBuildings.map((building) =>
     `<option value="${building.id}">${escapeHtml(building.name)}</option>`
-  ).join("");
+  ).join("") : '<option value="" selected disabled>No buildings available</option>';
   if (current) select.value = current;
   updateBuildingActions();
 }
@@ -929,6 +963,10 @@ async function loadUsers() {
   $("userCount").textContent = users.length;
   const ul = $("userList");
   ul.innerHTML = "";
+  if (!users.length) {
+    ul.innerHTML = '<li class="empty-note">No accounts available.</li>';
+    return;
+  }
   users.forEach((u) => {
     const isMe = u.id === me.id;
     const pending = u.approval_status === "pending";
@@ -937,28 +975,28 @@ async function loadUsers() {
     li.innerHTML = `<div class="item-main"><div class="item-title">${escapeHtml(u.full_name)}${isMe ? " (you)" : ""}</div>
       <div class="item-sub">@${escapeHtml(u.username)} · ${escapeHtml(u.id_number || "No ID")} · <strong>${escapeHtml(status)}</strong></div></div>
       <div class="item-actions">
-        ${pending ? `<button class="link-btn" data-act="approve">Approve</button><button class="link-btn danger" data-act="reject">Reject</button>` : ""}
+        ${pending ? `<button class="link-btn" data-act="approve" type="button">Approve</button><button class="link-btn danger" data-act="reject" type="button">Reject</button>` : ""}
         <select ${isMe ? "disabled" : ""}>
           ${["admin", "staff", "student"].map((r) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${r}</option>`).join("")}
         </select>
-        ${isMe ? "" : '<button class="link-btn danger">Delete</button>'}
+        ${isMe ? "" : '<button class="link-btn danger" data-act="delete" type="button">Delete</button>'}
       </div>`;
     li.querySelector('[data-act="approve"]')?.addEventListener("click", async () => {
-      try { await api(`/api/users/${u.id}/approval`, "PUT", { status: "approved" }); flash($("userMsg"), "Account approved.", true); loadUsers(); }
+      try { await api(`/api/users/${u.id}/approval`, "PUT", { status: "approved" }); flash($("userMsg"), "Account approved.", true); await loadUsers(); }
       catch (err) { flash($("userMsg"), err.message, false); }
     });
     li.querySelector('[data-act="reject"]')?.addEventListener("click", async () => {
-      try { await api(`/api/users/${u.id}/approval`, "PUT", { status: "rejected" }); flash($("userMsg"), "Account rejected.", true); loadUsers(); }
+      try { await api(`/api/users/${u.id}/approval`, "PUT", { status: "rejected" }); flash($("userMsg"), "Account rejected.", true); await loadUsers(); }
       catch (err) { flash($("userMsg"), err.message, false); }
     });
     li.querySelector("select").addEventListener("change", async (e) => {
       try { await api(`/api/users/${u.id}/role`, "PUT", { role: e.target.value }); flash($("userMsg"), "Role updated.", true); }
       catch (err) { flash($("userMsg"), err.message, false); loadUsers(); }
     });
-    const del = li.querySelector(".danger");
+    const del = li.querySelector('[data-act="delete"]');
     if (del) del.addEventListener("click", async () => {
       if (!confirm(`Delete account @${u.username}? Their location history is deleted too.`)) return;
-      try { await api("/api/users/" + u.id, "DELETE"); loadUsers(); }
+      try { await api("/api/users/" + u.id, "DELETE"); await loadUsers(); }
       catch (err) { flash($("userMsg"), err.message, false); }
     });
     ul.appendChild(li);
@@ -972,11 +1010,23 @@ $("createUser").addEventListener("click", async () => {
     password: $("newPassword").value,
     role: $("newRole").value,
   };
+  if (payload.full_name.length < 2 || payload.full_name.length > 150) {
+    return flash($("userMsg"), "Full name must be between 2 and 150 characters.", false);
+  }
+  if (!/^[A-Za-z0-9._-]{3,50}$/.test(payload.username)) {
+    return flash($("userMsg"), "Username must be 3-50 characters using letters, numbers, dots, underscores or hyphens.", false);
+  }
+  if (payload.password.length < 8 || new TextEncoder().encode(payload.password).length > 72) {
+    return flash($("userMsg"), "Password must be at least 8 characters and no more than 72 UTF-8 bytes.", false);
+  }
+  if (!["admin", "staff", "student"].includes(payload.role)) {
+    return flash($("userMsg"), "Select a valid account role.", false);
+  }
   try {
     await api("/api/users", "POST", payload);
     ["newFullName", "newUsername", "newPassword"].forEach((id) => ($(id).value = ""));
     flash($("userMsg"), "Account created.", true);
-    loadUsers();
+    await loadUsers();
   } catch (err) {
     flash($("userMsg"), err.message, false);
   }
@@ -986,10 +1036,13 @@ $("createUser").addEventListener("click", async () => {
 let trailLineId = null;
 async function loadHistoryUsers() {
   const { users } = await api("/api/users");
-  $("historyUser").innerHTML = users
+  const trackedUsers = users
     .filter((u) => u.role !== "admin")
-    .map((u) => `<option value="${u.id}">${escapeHtml(u.full_name)} (${u.role})</option>`)
-    .join("");
+    .map((u) => `<option value="${u.id}">${escapeHtml(u.full_name)} (${u.role})</option>`);
+  $("historyUser").innerHTML = trackedUsers.length
+    ? trackedUsers.join("")
+    : '<option value="" selected disabled>No tracked users available</option>';
+  $("showTrail").disabled = trackedUsers.length === 0;
 }
 function clearTrail() {
   if (map.getLayer("trail-line")) map.removeLayer("trail-line");
@@ -1040,9 +1093,17 @@ $("showTrail").addEventListener("click", async () => {
 initLegend();
 
 map.on("load", async () => {
-  await loadBuildingShapes();
-  await loadBoundary(true);
-  await loadWalkways();
-  refreshRooms();
-  await loadPanoramas().catch((error) => console.error("Campus 360 panoramas could not be loaded:", error));
+const errors = [];
+for (const load of [loadBuildingShapes, () => loadBoundary(true), loadWalkways, refreshRooms]) {
+  try {
+    await load();
+  } catch (error) {
+    errors.push(error.message);
+  }
+}
+await loadPanoramas().catch((error) => {
+  errors.push(error.message);
+  console.error("Campus 360 panoramas could not be loaded:", error);
+});
+if (errors.length) flash($("formMsg"), `Some admin map data could not be loaded: ${errors.join(" ")}`, false);
 });

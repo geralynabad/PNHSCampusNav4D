@@ -41,11 +41,11 @@
         <div class="form-heading"><strong>Welcome back</strong><span>Sign in to continue</span></div>
         <div class="field">
           <label for="loginUsername">Username</label>
-          <input id="loginUsername" name="username" autocomplete="username" required />
+          <input id="loginUsername" name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required />
         </div>
         <div class="field">
           <label for="loginPassword">Password</label>
-          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" maxlength="72" required />
         </div>
         <button type="submit" class="btn-primary"><span class="btn-label">Sign in</span></button>
       </form>
@@ -60,15 +60,15 @@
         </div>
         <div class="field">
           <label for="regName">Full name</label>
-          <input id="regName" name="full_name" required />
+          <input id="regName" name="full_name" minlength="2" maxlength="150" required />
         </div>
         <div class="field">
           <label for="regUsername">Username</label>
-          <input id="regUsername" name="username" required />
+          <input id="regUsername" name="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required />
         </div>
         <div class="field">
           <label for="regPassword">Password</label>
-          <input id="regPassword" name="password" type="password" required />
+          <input id="regPassword" name="password" type="password" minlength="8" maxlength="72" required />
         </div>
         <div class="field">
   <label for="regIdNumber" id="regIdLabel">LRN (12 digits)</label>

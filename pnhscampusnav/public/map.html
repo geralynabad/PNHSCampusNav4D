@@ -32,7 +32,7 @@
       <div>
         <p class="panel-title">Find a room</p>
         <div class="search-box">
-          <input id="searchInput" placeholder="Search room number or name…" autocomplete="off" />
+          <input id="searchInput" placeholder="Search room number or name…" autocomplete="off" maxlength="100" />
           <ul id="searchResults" class="result-list"></ul>
         </div>
       </div>
@@ -81,8 +81,7 @@
         <div class="map-controls-sep"></div>
         <button id="resetView" title="Reset view">⟲</button>
       </div>
-      <a id="googleMapsOpen" class="google-maps-open" href="https://www.google.com/maps/search/?api=1&amp;query=11.1583%2C124.9917" target="_blank" rel="noopener noreferrer">Google Maps</a>
-      <button id="campus360Open" class="campus-360-open" type="button">Campus 360</button>
+      <a class="google-maps-open" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=11.1593468%2C124.9846820" target="_blank" rel="noopener noreferrer">Google Maps Street View</a>
       <button id="mapCompass" class="map-compass" type="button" aria-label="Reset map to north" title="Reset map to north">
         <svg class="map-compass-rose" viewBox="0 0 100 100" aria-hidden="true">
           <text class="map-compass-north" x="50" y="17" text-anchor="middle">N</text>

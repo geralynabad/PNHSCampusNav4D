@@ -507,20 +507,6 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   text-decoration: none;
 }
 .google-maps-open:hover { background: var(--forest-50); }
-.campus-360-open {
-  position: absolute;
-  right: 14px;
-  bottom: 64px;
-  z-index: 5;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--forest-700);
-  color: #fff;
-  box-shadow: var(--shadow-card);
-  font-weight: 750;
-}
-.campus-360-open:hover { background: var(--forest-800); }
 .campus-360-dialog {
   position: fixed;
   inset: 0;
@@ -587,7 +573,6 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
 .campus-360-status:empty { display: none; }
 @media (max-width: 600px) {
   .campus-360-header { padding: 10px 12px; }
-  .campus-360-open { right: 8px; bottom: 60px; padding: 9px 12px; }
   .google-maps-open { right: 8px; bottom: 14px; padding: 9px 12px; }
 }
 .map-compass {
@@ -731,6 +716,12 @@ input, select, textarea { font-family: inherit; font-size: 0.95rem; }
   transition: background .15s var(--ease);
 }
 .btn-small:hover { background: var(--forest-800); }
+.btn-small:disabled,
+.link-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.btn-small:disabled:hover { background: var(--forest-700); }
 
 .manage-list, .active-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .manage-list li {

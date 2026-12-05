@@ -59,9 +59,10 @@ Two flags worth knowing:
   also set a real `JWT_SECRET` (not the `dev-secret-change-me` default).
   This is a deliberate safety check, not a bug.
 
-No Google Maps API key is needed. The **Google Maps** button opens a Google
-Maps link in a new tab. Campus 360 panoramas are served by the app and stored
-in MySQL/TiDB, with Pannellum loaded from a public CDN.
+No Google Maps API key is needed. The **Google Maps Street View** link opens
+Palo National High School's Street View in a new tab. Campus 360 panoramas are
+served by the app and stored in MySQL/TiDB, with Pannellum loaded from a
+public CDN.
 
 ## 4. Install and run
 
@@ -113,8 +114,8 @@ account (view-only, no live tracking).
 ## 6. Setting up the real campus (3D map)
 
 The in-app map uses a tilted/rotatable 3D view with untextured 3D building
-blocks. The **Google Maps** button opens an external Google Maps page at the
-current location; it does not replace the in-app map. All seeded campus data
+blocks. The **Google Maps Street View** link opens Google Maps at Palo National
+High School; it does not replace the in-app map. All seeded campus data
 is a placeholder, so before your defense:
 
 1. **Draw the campus boundary.** Sign in as `admin` → **Rooms** tab →
@@ -167,10 +168,9 @@ the `panoramas` table (not on the server filesystem). Use the panorama list to
 edit its details/location/image or delete it.
 
 Students and guests see a distinct 360 marker at every published location.
-Selecting a marker opens that panorama in the in-app viewer; the **Campus
-360** button opens the newest one. Drag or touch-drag to look around. The
-**Google Maps** button opens a Google Maps page in a separate tab at the
-current GPS location when available, otherwise at the map center.
+Selecting a marker opens that panorama in the in-app viewer. Drag or
+touch-drag to look around. The **Google Maps Street View** link opens Google
+Maps Street View at Palo National High School in a separate tab.
 
 The public API is `GET /api/panoramas` (metadata only) and
 `GET /api/panoramas/:id/image`; create, update and delete operations require
@@ -193,8 +193,9 @@ with MySQL/XAMPP and TiDB Cloud. New databases get the table from
 4. As a guest/student, confirm the panorama list and image are visible, but
    POST/PUT/DELETE requests are rejected. Test an invalid aspect ratio and a
    file over 30 MB to verify upload validation.
-5. Click **Google Maps** and confirm it opens a new Google Maps tab; the app
-   map should remain open.
+5. Click **Google Maps Street View** and confirm it opens Palo National High
+   School's Street View in a new Google Maps tab; the app map should remain
+   open.
 
 ### Render test
 

@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const pool = require("./db/pool");
 const { JWT_SECRET } = require("./middleware/auth");
+const { isValidCoordinate } = require("./validation");
 
 const activeUsers = new Map();
 
@@ -28,9 +29,18 @@ function registerSocketHandlers(io) {
       }
     });
 
-    socket.on("location-update", async ({ lat, lng, accuracy }) => {
+    socket.on("location-update", async (location) => {
       if (!authedUser) return;
-      if (typeof lat !== "number" || typeof lng !== "number") return;
+      if (!location || typeof location !== "object" || Array.isArray(location) ||
+          !isValidCoordinate(location.lat, -90, 90) ||
+          !isValidCoordinate(location.lng, -180, 180) ||
+          (location.accuracy !== undefined && location.accuracy !== null &&
+            (!Number.isFinite(location.accuracy) || location.accuracy < 0))) {
+        socket.emit("location-error", "Invalid location data received. Restart location sharing.");
+        return;
+      }
+
+      const { lat, lng, accuracy } = location;
 
       const entry = {
         id: authedUser.id,
